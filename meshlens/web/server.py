@@ -1,6 +1,7 @@
 """aiohttp web server: static UI, login, JSON API.
 
-All ``/api`` routes except the auth ones need a valid session cookie. State-
+All ``/api`` routes except the auth ones need a valid session cookie, or a request
+from inside the home when the login is switched off there (see ``home.py``). State-
 changing requests must be JSON (with SameSite=Strict cookies this blocks CSRF).
 Secrets are accepted (router password) but never returned.
 """
@@ -20,6 +21,7 @@ from .. import integrations, journeys, secrets
 from ..engine import Engine
 from ..store import db
 from .auth import Auth
+from .home import from_home
 
 log = logging.getLogger("meshlens.web")
 STATIC = Path(__file__).parent / "static"
@@ -30,6 +32,17 @@ AUTH = web.AppKey("auth", Auth)
 
 def _client(request: web.Request) -> str:
     return request.remote or "?"
+
+
+def _no_login_needed(request: web.Request) -> bool:
+    """At home with the login switched off there. A password must exist first, as it guards every other way in."""
+    cfg = request.app[ENGINE].cfg
+    return (not cfg.web.login_at_home and request.app[AUTH].configured
+            and from_home(request.remote, request.host, request.headers, cfg.network.subnets, cfg.web.home_names))
+
+
+def _allowed(request: web.Request) -> bool:
+    return request.app[AUTH].valid(request.cookies.get(COOKIE)) or _no_login_needed(request)
 
 
 def build_app(engine: Engine, auth: Auth) -> web.Application:
@@ -107,7 +120,7 @@ async def report_page(request: web.Request) -> web.FileResponse:
 async def _security(request: web.Request, handler):
     path = request.path
     if path.startswith("/api/") and not path.startswith("/api/auth/"):
-        if not request.app[AUTH].valid(request.cookies.get(COOKIE)):
+        if not _allowed(request):
             return web.json_response({"error": "login required"}, status=401)
     if request.method in ("POST", "PATCH", "PUT", "DELETE") and request.content_type != "application/json":
         return web.json_response({"error": "JSON body required"}, status=415)
@@ -135,7 +148,8 @@ def _login_response(request: web.Request, payload: dict[str, Any]) -> web.Respon
 
 async def auth_state(request: web.Request) -> web.Response:
     auth: Auth = request.app[AUTH]
-    return web.json_response({"setup_needed": not auth.configured, "logged_in": auth.valid(request.cookies.get(COOKIE))})
+    return web.json_response({"setup_needed": not auth.configured, "logged_in": _allowed(request),
+                              "no_login_needed": _no_login_needed(request)})
 
 
 async def auth_setup(request: web.Request) -> web.Response:
@@ -165,7 +179,7 @@ async def auth_login(request: web.Request) -> web.Response:
 async def auth_password(request: web.Request) -> web.Response:
     """Change the dashboard password (needs the current one); logs out every other session."""
     auth: Auth = request.app[AUTH]
-    if not auth.valid(request.cookies.get(COOKIE)):
+    if not _allowed(request):
         return web.json_response({"error": "login required"}, status=401)
     body = await request.json()
     client = _client(request)

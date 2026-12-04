@@ -81,7 +81,7 @@ function showTab(name, anchor) {
 async function start() {
   const st = await api("/api/auth/state");
   if (!st.logged_in) return showLogin();
-  $("#login").hidden = true; $("#tabs").hidden = false; $("#logout").hidden = false; $("#phone-btn").hidden = false;
+  $("#login").hidden = true; $("#tabs").hidden = false; $("#logout").hidden = st.no_login_needed; $("#phone-btn").hidden = false;
   await refreshBase();
   showTab((location.hash || "#overview").slice(1));
 }
@@ -497,8 +497,10 @@ const SECTIONS = [
     { k: "unit_temp_c", label: "Mesh unit too hot at (°C)", type: "number" }, { k: "conntrack_pct", label: "Connection table full at (%)", type: "number" }, { k: "watched_offline_hours", label: "Watched device missing after (hours)", type: "number" }] },
   { id: "retention", title: "Data kept", help: "set-data", note: "Older data is deleted hourly.", fields: [
     { k: "raw_days", label: "Detailed data (days)", type: "number" }, { k: "summary_days", label: "Daily summaries (days)", type: "number" }] },
-  { id: "web", title: "Web interface", help: "set-web", note: "Changes take effect after MeshLens restarts (tray icon → Quit, then start it again).", fields: [
-    { k: "bind", label: "Listen on", type: "text", hint: "0.0.0.0 = whole LAN, 127.0.0.1 = this PC only" }, { k: "port", label: "Port", type: "number" }] },
+  { id: "web", title: "Web interface", help: "set-web", note: "A new address or port takes effect after MeshLens restarts. The login settings apply at once.", fields: [
+    { k: "bind", label: "Listen on", type: "text", hint: "0.0.0.0 = whole LAN, 127.0.0.1 = this PC only" }, { k: "port", label: "Port", type: "number" },
+    { k: "login_at_home", label: "Ask for the password at home too (off = only when connecting from outside)", type: "bool" },
+    { k: "home_names", label: "Names you use for MeshLens at home (one per line)", type: "list", hint: "e.g. meshlens.example.uk, or .example.uk for every name in it. IP addresses and .local names always count." }] },
   { id: "export", title: "Export data", help: "export", custom: renderExport },
   { id: "updates", title: "Updates", help: "updates", custom: renderUpdates },
   { id: "status", title: "Status", help: "troubleshooting", custom: renderStatus },

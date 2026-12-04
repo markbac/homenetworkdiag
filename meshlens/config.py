@@ -7,6 +7,7 @@ Everything in this file is editable from the web UI (Settings).
 from __future__ import annotations
 
 import ipaddress
+import re
 import os
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
@@ -54,6 +55,8 @@ class WebConfig:
 
     bind: str = "0.0.0.0"
     port: int = 8787
+    login_at_home: bool = True       # False: no password from the home subnets, still asked for from anywhere else
+    home_names: list[str] = field(default_factory=list)   # names used at home, e.g. meshlens.example.uk or .example.uk
 
 
 @dataclass
@@ -286,6 +289,9 @@ def validate(cfg: Config) -> list[str]:
     for name, port in (("router", cfg.router.port), ("web", cfg.web.port)):
         if not 1 <= port <= 65535:
             errs.append(f"{name} port must be 1-65535")
+    for s in cfg.web.home_names:
+        if not re.fullmatch(r"\.?[a-z0-9-]+(\.[a-z0-9-]+)*", s.lower()):
+            errs.append(f"'{s}' is not a name (use e.g. meshlens.example.uk, or .example.uk for every name in it)")
     if cfg.router.poll_seconds < 15:
         errs.append("router poll interval must be at least 15 seconds")
     if cfg.retention.raw_days < 1 or cfg.retention.summary_days < cfg.retention.raw_days:
