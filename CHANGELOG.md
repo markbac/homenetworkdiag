@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **No password at home** (optional): untick Settings → Web interface → *Ask for the password at home too* and the dashboard
+  opens without a login from your own subnets, and still asks from anywhere else. Visitors through a tunnel or reverse proxy
+  reach MeshLens from a home address, so the name used, the forwarding headers and the address must all say "home".
+
 ## 0.9.4 — 26 November 2026
 
 - **PDF report**: 📄 Report (top right) opens a printable report of the whole network (health, issues with what to try,

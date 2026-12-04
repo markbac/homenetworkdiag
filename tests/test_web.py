@@ -59,7 +59,7 @@ def test_auth_flow_and_api(tmp_home, monkeypatch):
         async with TestClient(TestServer(app)) as c:
             assert (await c.get("/api/devices")).status == 401
             st = await (await c.get("/api/auth/state")).json()
-            assert st == {"setup_needed": True, "logged_in": False}
+            assert st == {"setup_needed": True, "logged_in": False, "no_login_needed": False}
             assert (await c.post("/api/auth/setup", json={"password": "short"})).status == 400
             assert (await c.post("/api/auth/setup", json={"password": "a-long-password"})).status == 200
             # Setup logs in; data endpoints now work.
