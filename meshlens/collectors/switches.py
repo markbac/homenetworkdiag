@@ -155,6 +155,7 @@ class SwitchCollector:
     """Polls every configured switch source every ``POLL_SECONDS``."""
 
     POLL_SECONDS = 300
+    BACKOFF_SECONDS = 1800
 
     def __init__(self, cfg_getter: Callable[[], Any], data_root, unifi_fetcher: UnifiFetcher = fetch_unifi,
                  easy_fetcher: EasyFetcher = fetch_easy_smart):
@@ -183,6 +184,11 @@ class SwitchCollector:
         rows: list[dict[str, Any]] = []
         for kind, src in self.sources():
             label = "UniFi controller" if kind == "unifi" else (src.name or src.host)
+            prev = self.status["sources"].get(label) or {}
+            since = prev.get("failing_since")
+            # Failing for an hour or more: only try every BACKOFF_SECONDS so a wrong address doesn't flood the log.
+            if since and prev.get("ts") and prev["ts"] - since >= 3600 and now - prev["ts"] < self.BACKOFF_SECONDS:
+                continue
             try:
                 if kind == "unifi":
                     pw = secrets.get_secret("unifi", secrets.service_ident("unifi", cfg))
@@ -201,10 +207,16 @@ class SwitchCollector:
                                                       "raw": html[:4000]})
                         raise RuntimeError("logged in, but the statistics page format wasn't recognised (kept for a parser)")
                 rows += got
-                self.status["sources"][label] = {"ok": True, "ports": len(got), "error": None, "ts": now}
+                self.status["sources"][label] = {"ok": True, "ports": len(got), "error": None, "ts": now,
+                                                 "kind": kind, "host": getattr(src, "host", None) or getattr(src, "url", None)}
             except Exception as e:  # unreachable switch, bad login, API change
-                log.warning("switch %s: %s", label, e)
-                self.status["sources"][label] = {"ok": False, "ports": 0, "error": f"{type(e).__name__}: {e}", "ts": now}
+                # Warn on the first failure and when backing off starts; repeats go to the info level.
+                first = not since
+                (log.warning if first or (now - since >= 3600 and prev.get("ts", now) - since < 3600) else log.info)(
+                    "switch %s: %s%s", label, e, "" if first else f" (failing since {time.strftime('%d %b %H:%M', time.localtime(since))})")
+                self.status["sources"][label] = {"ok": False, "ports": 0, "error": f"{type(e).__name__}: {e}", "ts": now,
+                                                 "failing_since": since or now, "kind": kind,
+                                                 "host": getattr(src, "host", None) or getattr(src, "url", None)}
         if rows:
             db.insert_many("switch_ports", [{"ts": now, **{k: r[k] for k in (
                 "switch", "port", "name", "up", "speed", "rx_bytes", "tx_bytes", "rx_packets", "tx_packets",

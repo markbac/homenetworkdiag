@@ -25,6 +25,13 @@ log = logging.getLogger("meshlens.engine")
 log_ = log
 
 
+def node_ping_targets(units: list[dict[str, Any]], polled: set[str]) -> list[dict[str, str]]:
+    """Mesh nodes to ping: ones MeshLens can read, and ones still in the mesh (polled last time) that it can't,
+    since a node that answers ping but not SSH is worth watching. Nodes that have left the mesh are skipped."""
+    return [{"target": u["ip"], "kind": "node", "label": u.get("alias") or u.get("model") or u["ip"]}
+            for u in units if u.get("role") == "node" and u.get("ip") and (u.get("reachable") or u["mac"] in polled)]
+
+
 class Engine:
     def __init__(self, cfg: config_mod.Config):
         self.cfg = cfg
@@ -125,7 +132,8 @@ class Engine:
                "unit_names": {u["mac"]: u.get("alias") or u.get("model") or u["mac"] for u in db.units()},
                "plc_adapters": db.plc_adapters(), "plc_rates": db.plc_latest_rates(), "open_ports": db.open_ports(),
                "inventory": db.inventory_events(since), "monitor_cfg": self.cfg.monitor, "devolo_cfg": self.cfg.devolo,
-               "inet_hour": db.device_traffic_totals(now - 3600), "switch_ports": switches.series(db.switch_ports_since(since), {})["ports"]}
+               "inet_hour": db.device_traffic_totals(now - 3600), "switch_ports": switches.series(db.switch_ports_since(since), {})["ports"],
+               "switch_status": dict(self.switches.status.get("sources") or {})}
         res = analysis.analyse(db.events(since, limit=200000), db.station_samples_since(since), db.latest_radio(),
                                db.units(), db.devices(), db.latest_settings(), self.cfg.analysis, now, net=net,
                                hidden=[(h["rule"], h["subject"]) for h in db.hidden_issues()])
@@ -284,8 +292,7 @@ class Engine:
         out = [{"target": self.cfg.router.host, "kind": "router", "label": "Router"}]
         units = db.units()
         if m.include_nodes:
-            out += [{"target": u["ip"], "kind": "node", "label": u.get("alias") or u.get("model") or u["ip"]}
-                    for u in units if u.get("role") == "node" and u.get("ip") and u.get("reachable")]
+            out += node_ping_targets(units, set((self.asus.status.get("units") or {})))
         if m.include_isp_hop:
             ts, hop = self._isp_hop
             dest = m.internet_targets[0] if m.internet_targets else "1.1.1.1"

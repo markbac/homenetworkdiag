@@ -199,7 +199,8 @@ class AnalysisConfig:
     radio_rx_err_warn: float = 5.0
     radio_rx_err_bad: float = 10.0
     radio_temp_warn: float = 80.0
-    mass_drop_devices: int = 4        # this many devices dropping off one unit within a minute
+    mass_drop_devices: int = 4        # at least this many devices (and 30% of the unit's clients) dropping within a minute
+    unit_silent_hours: float = 1.0    # a mesh unit with no data for this long is a high issue
     crowded_clients_24: int = 20      # clients on one 2.4 GHz radio
     watched_offline_hours: float = 2.0
     flood_pps: float = 100.0          # broadcast + multicast packets per second reaching the MeshLens PC
