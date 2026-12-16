@@ -119,3 +119,22 @@ def test_names_prefer_dhcp_over_vendor_class_and_follow_mld(tmp_home):
     d = db.device("0a:aa:00:00:00:11")
     assert d["name"] == "Pixel-10-Pro" and "Wi-Fi 7 link" in d["name_src"] and d["ip"] == "10.0.11.209"
     assert d["band"] == "6" and d["wifi_auth"] == "WPA3-SAE"
+
+
+def test_router_keeps_its_mac_when_mesh_list_is_empty(tmp_home, fixture_text):
+    """During a reboot or firmware update cfg_device_list can come back empty; the router must
+    not be stored as a second unit under a placeholder key."""
+    full = fixture_text("asus/router_mediatek.txt")
+    head, rest = full.split("@@@ cfg_device_list\n", 1)
+    empty = head + "@@@ cfg_device_list\n" + rest.split("\n", 1)[1]
+    texts = {"10.0.10.1": full, "10.0.11.14": fixture_text("asus/node_qualcomm.txt")}
+    c = AsusCollector(RouterConfig(), tmp_home, runner=fake_runner(texts))
+    c.poll("pw", full=True)
+    texts["10.0.10.1"] = empty
+    c.poll("pw", full=False)
+    assert "main" not in {u["mac"] for u in db.units()}
+
+    # A fresh process (collector restarted) recovers the router MAC from the database.
+    c2 = AsusCollector(RouterConfig(), tmp_home, runner=fake_runner(texts))
+    c2.poll("pw", full=False)
+    assert "main" not in {u["mac"] for u in db.units()}
