@@ -151,3 +151,34 @@ def test_unit_score_not_zeroed_by_many_mass_drops():
     res = analyse(evs, [], [], UNITS, [], {}, now=NOW)
     assert sum(1 for i in res["issues"] if i["rule"] == "mass_drop") == 6
     assert res["units"][ROUTER]["score"] >= 70
+
+
+def test_mass_drop_scales_with_clients_and_names_a_restart():
+    clients = [f"02:aa:00:00:02:{i:02x}" for i in range(16)]
+    smp = [s for m in clients for s in samples(m, -55, unit=NODE, n=5)]
+    four = [ev(100 + i, "disconnect", clients[i], unit=NODE) for i in range(4)]
+    assert ("mass_drop", NODE) not in rules(analyse(four, smp, [], UNITS, [], {}, now=NOW))   # 4 of 16 is ordinary churn
+    six = [ev(100 + i, "disconnect", clients[i], unit=NODE) for i in range(6)]
+    reboot = {"ts": NOW - 95, "kind": "unit_reboot", "mac": None, "unit": NODE, "iface": None, "detail": {}}
+    md = next(i for i in analyse(six + [reboot], smp, [], UNITS, [], {}, now=NOW)["issues"] if i["rule"] == "mass_drop")
+    assert "6 of 16" in md["evidence"] and "restarted" in md["evidence"]
+
+
+def test_silent_unit_is_high_with_how_long():
+    units = UNITS + [{"mac": "02:00:00:00:03:e8", "role": "node", "alias": "Garden", "reachable": 0,
+                      "last_seen": NOW - 9 * 86400, "last_error": "no answer"}]
+    i = next(i for i in analyse([], [], [], units, [], {}, now=NOW)["issues"] if i["rule"] == "unit_unreachable")
+    assert i["severity"] == "high" and "no data for 9 days" in i["title"]
+    units[-1]["last_seen"] = NOW - 1200          # 20 minutes: a blip, not yet high
+    i = next(i for i in analyse([], [], [], units, [], {}, now=NOW)["issues"] if i["rule"] == "unit_unreachable")
+    assert i["severity"] == "medium" and "no data" not in i["title"]
+
+
+def test_node_ping_targets_include_unreadable_nodes_still_in_the_mesh():
+    from meshlens.engine import node_ping_targets
+    units = [{"mac": "r", "role": "router", "ip": "10.0.10.1", "reachable": 1},
+             {"mac": "a", "role": "node", "ip": "10.0.11.29", "alias": "First Floor", "reachable": 1},
+             {"mac": "g", "role": "node", "ip": "10.0.11.129", "alias": "Garden", "reachable": 0},
+             {"mac": "old", "role": "node", "ip": "10.0.11.99", "alias": "Gone", "reachable": 0}]
+    got = node_ping_targets(units, polled={"r", "a", "g"})
+    assert [t["label"] for t in got] == ["First Floor", "Garden"]

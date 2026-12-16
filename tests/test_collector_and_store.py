@@ -37,6 +37,7 @@ def test_poll_stores_mesh(tmp_home, fixture_text):
     assert "06:00:00:00:02:45" in units["02:00:00:00:02:44"]["macs"]          # from the backhaul table (relist)
     garden = units["02:00:00:00:03:e8"]                            # in client data but not a managed node
     assert garden["alias"] == "Garden" and garden["reachable"] == 0 and "cfg_device_list" in garden["last_error"]
+    assert "02:00:00:00:03:e8" in c.current_units                 # still tracked, so the engine pings it
 
     devs = {d["mac"]: d for d in db.devices()}
     assert devs["02:aa:00:00:00:02"]["name"] == "Test-Laptop" and devs["02:aa:00:00:00:02"]["wifi_auth"] == "WPA3-SAE"
