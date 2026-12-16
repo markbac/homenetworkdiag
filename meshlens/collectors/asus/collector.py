@@ -114,6 +114,7 @@ class AsusCollector:
         self.cfg = cfg
         self.data_root = data_root
         self.runner = runner
+        self.main_mac: str | None = None    # router MAC from the last poll that listed it
         self.seen_units: set[str] = set()   # units already polled once (rotated log read on first poll only)
         self.last_full = 0.0
         self.prev_cpu: dict[str, dict[str, list[int]]] = {}   # last /proc/stat per unit, for CPU %
@@ -140,7 +141,13 @@ class AsusCollector:
             return self.status
         sections = P.split_sections(main_text)
         mesh = P.parse_cfg_device_list(sections.get("cfg_device_list", ""))
-        main_mac = next((u["mac"] for u in mesh if u["main"]), "main")
+        # cfg_device_list can be empty while the router reboots or updates; keep the router's known MAC
+        # rather than storing it as a second unit under a placeholder key.
+        main_mac = (next((u["mac"] for u in mesh if u["main"]), None) or self.main_mac
+                    or next((u["mac"] for u in db.units() if u.get("role") == "router" and u["mac"] != "main"), None)
+                    or "main")
+        if main_mac != "main":
+            self.main_mac = main_mac
         # Nodes the mesh controller reports online but cfg_device_list leaves out: try them too.
         if "cfgmnt" in sections:
             self.cfgmnt = P.parse_cfgmnt(sections["cfgmnt"])
