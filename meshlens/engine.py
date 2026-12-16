@@ -292,7 +292,7 @@ class Engine:
         out = [{"target": self.cfg.router.host, "kind": "router", "label": "Router"}]
         units = db.units()
         if m.include_nodes:
-            out += node_ping_targets(units, set((self.asus.status.get("units") or {})))
+            out += node_ping_targets(units, self.asus.current_units)
         if m.include_isp_hop:
             ts, hop = self._isp_hop
             dest = m.internet_targets[0] if m.internet_targets else "1.1.1.1"

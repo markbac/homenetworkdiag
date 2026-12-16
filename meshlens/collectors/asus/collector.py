@@ -114,6 +114,7 @@ class AsusCollector:
         self.cfg = cfg
         self.data_root = data_root
         self.runner = runner
+        self.current_units: set[str] = set()   # units tracked by the last poll
         self.main_mac: str | None = None    # router MAC from the last poll that listed it
         self.seen_units: set[str] = set()   # units already polled once (rotated log read on first poll only)
         self.last_full = 0.0
@@ -236,6 +237,8 @@ class AsusCollector:
                 continue
             db.upsert_unit(mac, model=c.get("model"), productid=c.get("productid"), firmware=c.get("firmware"),
                            ip=c.get("ip"), alias=c.get("alias"))
+        # Every unit this poll tracked, readable or not (the engine pings the nodes among them).
+        self.current_units = {r.mac for r in results} | set(getattr(self, "cfgmnt", None) or {}) | set(aliases)
         for unit_mac, a in aliases.items():
             if unit_mac not in models:
                 db.upsert_unit(unit_mac, role="node", alias=a.get("alias"), reachable=0, parent_hint=a.get("prefer_parent"),
