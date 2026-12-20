@@ -280,3 +280,35 @@ def test_switch_collector_reports_failures(tmp_home, monkeypatch):
     assert sc.status["sources"]["sw"]["ok"] is False and "no password" in sc.status["sources"]["sw"]["error"]
     cfg.devices = []
     assert not switches.SwitchCollector(lambda: cfg, tmp_home).due(10_000)
+
+
+def test_failing_switch_backs_off_and_raises_an_issue(tmp_home, monkeypatch):
+    cfg = Config()
+    cfg.devices = [DeviceLogin(name="sw", kind="tplink_easy_smart", host="10.0.10.195", username="admin")]
+    monkeypatch.setattr(switches.secrets, "get_secret", lambda kind, ident: "pw")
+    calls = []
+
+    async def easy(host, user, pw):
+        calls.append(host)
+        raise OSError("Cannot connect to host 10.0.10.195:80")
+
+    sc = switches.SwitchCollector(lambda: cfg, tmp_home, easy_fetcher=easy)
+    t = 1000.0
+    for _ in range(13):                    # an hour of 5-minute polls: every one tries the switch
+        sc.poll(t)
+        t += 300
+    src = sc.status["sources"]["sw"]
+    assert len(calls) == 13 and src["failing_since"] == 1000 and src["host"] == "10.0.10.195"
+    # After an hour of failures it is only tried every 30 minutes (from the last attempt, at t - 300).
+    sc.poll(t)
+    sc.poll(t + 300)
+    assert len(calls) == 13
+    sc.poll(t + 1500)
+    assert len(calls) == 13 + 1
+
+    issues = [i for i in net_issues({"switch_status": sc.status["sources"]}, {}, t + 1800) if i["rule"] == "device_unreachable"]
+    assert len(issues) == 1 and issues[0]["severity"] == "medium" and "sw" in issues[0]["title"]
+    assert "10.0.10.195" in issues[0]["evidence"] and "since" in issues[0]["evidence"]
+    # A failure shorter than an hour is not an issue yet.
+    fresh = {"sw": {**src, "failing_since": t + 1800 - 600}}
+    assert not [i for i in net_issues({"switch_status": fresh}, {}, t + 1800) if i["rule"] == "device_unreachable"]

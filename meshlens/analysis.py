@@ -6,6 +6,7 @@ to try (fixes), and links to the matching Help section.
 """
 from __future__ import annotations
 
+import math
 import statistics
 import time
 from collections import defaultdict
@@ -130,8 +131,11 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                 rssi_ev[e["mac"]].append((e["ts"], r))
 
     smp: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    unit_seen: dict[str, list[tuple[float, str]]] = defaultdict(list)   # unit -> (ts, client mac), for client counts
     for s in samples:
         smp[s["mac"]].append(s)
+        if s.get("unit"):
+            unit_seen[s["unit"]].append((s["ts"], s["mac"]))
 
     facts: dict[str, dict[str, Any]] = {}
     for mac in set(per_kind) | set(smp):
@@ -287,10 +291,16 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
         ssh_closed = "SSH isn't open" in err
         via = next((x.get("alias") or x["mac"] for x in units if x["mac"] == u.get("via_unit")), None)
         name = u.get("alias") or u.get("model") or u["mac"]
+        # A unit MeshLens has had nothing from for a long time is a blind spot, whatever the reason.
+        silent = now - u["last_seen"] if u.get("last_seen") else None
+        long_silent = silent is not None and silent >= cfg.unit_silent_hours * 3600
+        sev = "high" if long_silent else "medium"
+        quiet = f" (no data for {_ago(silent)})" if long_silent else ""
+        since = f" MeshLens last read it {_hm(u['last_seen'])}." if long_silent else ""
         if ssh_closed:
             issues.append(_issue(
-                "unit_ssh_closed", "medium", "unit", u["mac"], f"MeshLens can't read {name} directly",
-                f"{name} is online in the mesh but SSH is closed on it" + (f"; it connects through {via}" if via else "") + ".",
+                "unit_ssh_closed", sev, "unit", u["mac"], f"MeshLens can't read {name} directly{quiet}",
+                f"{name} is online in the mesh but SSH is closed on it" + (f"; it connects through {via}" if via else "") + "." + since,
                 "SSH is a setting the main router sends to every node. This node never applied it (the router's own record "
                 "also leaves it out of the list of synced nodes), so MeshLens can only see it through the router: its "
                 "devices and its link, but not its radios, logs, CPU or memory.",
@@ -300,9 +310,9 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                  "If it still won't sync, check its firmware in the ASUS app, or remove and re-add it."]))
             continue
         issues.append(_issue(
-            "unit_unreachable", "medium" if unmanaged else "medium", "unit", u["mac"],
-            f"MeshLens cannot read {name}" if not unmanaged else f"{name} isn't fully synced with the mesh",
-            err + (f"; it connects through {via}" if via else ""),
+            "unit_unreachable", sev, "unit", u["mac"],
+            (f"MeshLens cannot read {name}" if not unmanaged else f"{name} isn't fully synced with the mesh") + quiet,
+            err + (f"; it connects through {via}" if via else "") + ("." + since if since else ""),
             ("The unit is part of the mesh (it serves devices and the router keeps its settings file), but the router "
              "doesn't list it as a synced node. Settings pushed from the router, including SSH, then don't reach it, "
              "which is why MeshLens can't read it. Common causes: a firmware version different from the other units, "
@@ -319,23 +329,44 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
     for e in events:
         if e["kind"] in ("disconnect", "kick", "leave") and e.get("unit") and e.get("mac"):
             by_unit[e["unit"]].append(e)
+    # Restarts: logged reboot lines, plus boot times worked out from each unit's uptime samples.
+    boots: dict[str, set[float]] = defaultdict(set)
+    for e in events:
+        if e["kind"] == "unit_reboot" and e.get("unit"):
+            boots[e["unit"]].add(e["ts"])
+    for s in (net or {}).get("unit_samples") or []:
+        if s.get("uptime_s") is not None and s.get("unit"):
+            boots[s["unit"]].add(round((s["ts"] - s["uptime_s"]) / 300) * 300)
     for unit, evs in by_unit.items():
+        seen = sorted(unit_seen.get(unit, []))
         i, last_end = 0, 0.0
         for j in range(len(evs)):
             while evs[j]["ts"] - evs[i]["ts"] > 60:
                 i += 1
             macs = {e["mac"] for e in evs[i:j + 1]}
-            if len(macs) >= cfg.mass_drop_devices and evs[i]["ts"] > last_end:
-                last_end = evs[j]["ts"] + 60
+            start = evs[i]["ts"]
+            # A few phones going to sleep together on a busy unit is ordinary: scale with the unit's clients.
+            clients = len({m for t, m in seen if start - 900 <= t <= start} | macs)
+            need = max(cfg.mass_drop_devices, math.ceil(0.3 * clients))
+            if len(macs) >= need and start > last_end:
+                # Take in the rest of the burst for the count.
+                k = j
+                while k + 1 < len(evs) and evs[k + 1]["ts"] - start <= 60:
+                    k += 1
+                macs = {e["mac"] for e in evs[i:k + 1]}
+                last_end = evs[k]["ts"] + 60
+                boot = next((b for b in sorted(boots.get(unit, ())) if start - 300 <= b <= start + 600), None)
                 issues.append(_issue(
                     "mass_drop", "high", "unit", unit, f"Many devices dropped off {uname(unit)} at once",
-                    f"{len(macs)} devices disconnected within a minute at {_hm(evs[i]['ts'])}.",
+                    f"{len(macs)}" + (f" of {clients}" if clients > len(macs) else "")
+                    + f" devices disconnected within a minute at {_hm(start)}."
+                    + (f" {uname(unit)} restarted at about {_hm(boot)[-5:]}, which explains it." if boot else ""),
                     "When several devices drop together the cause is the unit, not the devices: a radio restart, "
                     "a lost backhaul link, a power blip, or a burst of interference.",
                     ["Check the unit's uptime and backhaul in the ASUS app around that time.",
                      "If it repeats, update the mesh firmware and check the unit's power supply.",
                      "A wired (Ethernet) backhaul removes the wireless backhaul as a cause."],
-                    evs[i]["ts"], evs[j]["ts"], count=len(macs)))
+                    start, evs[k]["ts"], count=len(macs)))
 
     # Failed joins: the Qualcomm driver logs "assoc failed with status N" without the device's address, but the
     # same device's leave/disconnect line is logged in the same second on the same unit, so pair them by time.

@@ -871,6 +871,27 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
                 "electrical interference.",
                 ["Swap the cable on that port for a known-good one (Cat 5e or better) and check both connectors."]))
 
+    # Configured switches / controllers MeshLens hasn't been able to read for an hour or more.
+    for label, st in (net.get("switch_status") or {}).items():
+        since = st.get("failing_since")
+        if st.get("ok") or not since or now - since < 3600:
+            continue
+        host = st.get("host") or "?"
+        refused = any(w in (st.get("error") or "") for w in ("Connect call failed", "Cannot connect", "timed out", "Timeout"))
+        out.append(_issue(
+            "device_unreachable", "medium", "network", f"device-{label}",
+            f"MeshLens can't read {label}",
+            f"Every attempt to read {label} at {host} has failed since {_hm(since)} ({_ago_h(now - since)}). "
+            f"Last error: {st.get('error') or 'unknown'}. MeshLens now only tries every 30 minutes.",
+            ("Nothing answers at that address: the address in Settings is wrong, the device has a different (or no) "
+             "address on your network, or it is switched off." if refused else
+             "The device answers but MeshLens can't log in or read it: a wrong password, or a firmware change."),
+            ["Check the address in Settings → Device logins against the device's own admin page or the router's client list.",
+             "TP-Link Easy Smart switches come with a fixed 192.168.0.1 and no automatic address; give the switch an "
+             "address on your network (with the Easy Smart utility, or by connecting a PC to it directly), then use that.",
+             "If the address is right, re-enter the password in Settings → Device logins.",
+             "If you don't need MeshLens to read it, clear its address or remove it from Settings."], since, now))
+
     warn = by_kind.get("router_warning", [])
     if warn:
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
