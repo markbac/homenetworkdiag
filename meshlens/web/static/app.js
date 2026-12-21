@@ -756,5 +756,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ev.stopPropagation(); devSort = { key: th.dataset.sort, dir: devSort.key === th.dataset.sort ? -devSort.dir : 1 }; loadDevices(); });
   ["#an-hours", "#an-sev", "#an-hidden"].forEach((s) => $(s).addEventListener("change", loadAnalysis));
   start();
+  // Charts take their colours when drawn: redraw the open tab when Appearance (or the system) changes light/dark or colour.
+  addEventListener("nt-theme-change", () => { const t = document.querySelector("#tabs button.on"); if (t && !$("#tabs").hidden) showTab(t.dataset.tab); });
   setInterval(() => { const t = document.querySelector("#tabs button.on"); if (t && !$("#tabs").hidden && $("#drawer").hidden) ({ overview: loadOverview, devices: loadDevices })[t.dataset.tab]?.(); }, 60000);
 });

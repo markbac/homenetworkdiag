@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Neutralino look**: the dashboard uses the Neutralino UI kit shared with the other apps. A new header with the
+  MeshLens logo, the ◐ **Appearance** button (light or dark, colour, spacing; remembered in that browser) and the Neutralino
+  mark top right, which shows the version. Seafoam colours; tabs and the settings menu are bold with the open one filled in.
+  Charts redraw in the new colours when you switch. On a phone the Report and Phone buttons are left out of the header.
+  The printable report keeps its own light look.
 - **No password at home** (optional): untick Settings → Web interface → *Ask for the password at home too* and the dashboard
   opens without a login from your own subnets, and still asks from anywhere else. Visitors through a tunnel or reverse proxy
   reach MeshLens from a home address, so the name used, the forwarding headers and the address must all say "home".

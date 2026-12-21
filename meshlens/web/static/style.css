@@ -1,20 +1,28 @@
+/* Page colours come from the Neutralino UI kit (static/nt/nt.css), so they follow its Appearance settings. */
 :root {
-  --bg: #f5f7fa; --card: #ffffff; --text: #1d2430; --muted: #66707d; --line: #e2e6ec;
-  --accent: #2463eb; --good: #1a8f4a; --warn: #c27a00; --bad: #c4322b; --chip: #eef2f8;
+  --bg: var(--nt-canvas); --card: var(--nt-surface); --text: var(--nt-text); --muted: var(--nt-muted); --line: var(--nt-border);
+  --accent: var(--nt-accent); --on-accent: var(--nt-on-accent); --chip: var(--nt-subtle);
+  --good: #1a8f4a; --warn: #c27a00; --bad: #c4322b;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #0e1218; --card: #171c24; --text: #e7ebf1; --muted: #8d97a5; --line: #2a313c;
-          --accent: #6b9bff; --good: #3fc274; --warn: #f0a63a; --bad: #ff6b61; --chip: #222a35; }
-}
+/* Dark mode is whatever the kit resolved: the system setting, or the one picked in Appearance. Print stays light. */
+@media screen { :root[data-theme="dark"] { --good: #3fc274; --warn: #f0a63a; --bad: #ff6b61; } }
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
-header { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--card);
-         border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
-.brand { font-weight: 700; font-size: 17px; } .logo { color: var(--accent); }
-nav { display: flex; gap: 4px; flex-wrap: wrap; }
-nav button { background: none; border: 0; padding: 6px 12px; border-radius: 6px; color: var(--muted); cursor: pointer; font: inherit; }
-nav button.on { background: var(--chip); color: var(--text); font-weight: 600; }
-.right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+/* The kit resets paragraph and heading margins; MeshLens's pages are written for the browser's usual spacing. */
+p { margin: 1em 0; } h1 { margin: .67em 0; } h2 { margin: .83em 0; } h3 { margin: 1em 0; }
+body { margin: 0; font: var(--nt-fs)/1.45 var(--nt-font-sans); background: var(--bg); color: var(--text); }
+/* The kit's header row, with the tabs under it; both stay at the top. */
+header.app-head { position: sticky; top: 0; z-index: 2; background: var(--nt-chrome); border-top: 2px solid var(--nt-accent); border-bottom: 1px solid var(--line); }
+header.app-head .nt-header { position: static; border: 0; }
+header.app-head .nt-brand { flex-shrink: 0; }
+#poll { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header.app-head .nt-actions .small-btn { padding: 4px 10px; }
+/* Tabs look like the kit's menu: bold, with the open one filled in the accent colour. */
+nav#tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 16px 8px; }
+nav#tabs[hidden] { display: none; }
+nav#tabs button { background: none; border: 0; padding: 6px 12px; border-radius: var(--nt-r-sm); color: var(--text); cursor: pointer; font: inherit; font-weight: 600; }
+nav#tabs button:hover { background: var(--nt-accent-soft); color: var(--accent); }
+nav#tabs button.on { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 640px) { nav#tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } nav#tabs button { flex-shrink: 0; } }
 main { padding: 20px; max-width: 1300px; margin: 0 auto; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; overflow-x: auto; }
 .card h3 { margin: 0 0 10px; font-size: 15px; } .narrow { max-width: 520px; }
@@ -34,7 +42,7 @@ input[type=password], input[type=search], input:not([type]), input[type=number],
   padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
 form label { display: block; margin: 10px 0; } form label input { display: block; width: 100%; margin-top: 4px; }
 form label.inline input { display: inline; width: auto; }
-button { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
 button.link { background: none; color: var(--accent); padding: 0; }
 .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
 .toolbar input[type=search] { min-width: 260px; }
@@ -78,8 +86,8 @@ canvas.trend { width: 100%; height: 180px; }
 .legend i.dash { border-top: 2px dashed var(--good); height: 0; }
 .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
 .subnav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 70px; }
-.subnav button { background: none; color: var(--muted); text-align: left; padding: 7px 10px; }
-.subnav button.on { background: var(--card); color: var(--text); font-weight: 600; border: 1px solid var(--line); }
+.subnav button { background: none; color: var(--text); font-weight: 600; text-align: left; padding: 7px 10px; }
+.subnav button.on { background: var(--accent); color: var(--on-accent); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); vertical-align: middle; }
 #set-body .card { max-width: 760px; }
 .dl-row { display: grid; grid-template-columns: 1.2fr 1.3fr 1fr 0.9fr 1fr 1.2fr auto; gap: 6px; margin: 6px 0; }
@@ -133,7 +141,7 @@ svg.chart .ax { font: 11px system-ui, sans-serif; fill: var(--muted); }
 .small-sel { font-size: 12px; padding: 2px 6px; margin-left: 8px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { background: none; color: var(--muted); border-radius: 0; padding: 5px 12px; }
-.seg button.on { background: var(--accent); color: #fff; }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
 .toolbar.small { font-size: 12px; gap: 8px; }
 .topo-map { overflow: auto; max-height: 78vh; border: 1px solid var(--line); border-radius: 8px; }
 .topo-map .mdot { cursor: pointer; } .topo-map .mdot:hover circle { stroke: var(--text); }
@@ -216,6 +224,7 @@ td.wrap { overflow-wrap: anywhere; }
 body.report {           /* always the light colours, on screen and on paper */
   --bg: #f5f7fa; --card: #ffffff; --text: #1d2430; --muted: #5f6975; --line: #dde2e9;
   --accent: #2463eb; --good: #1a8f4a; --warn: #b26f00; --bad: #c4322b; --chip: #eef2f8;
+  --on-accent: #fff; --nt-fs: 14px; --nt-font-sans: system-ui, "Segoe UI", sans-serif;   /* the report doesn't load the kit */
   --c1: #2463eb; --c2: #8b5cf6; --c3: #0d9488; --c4: #db2777; --c5: #65a30d; --c6: #ea580c; --c7: #0891b2; --c8: #a16207;
   color-scheme: light;
 }
