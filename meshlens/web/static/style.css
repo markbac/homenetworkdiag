@@ -202,7 +202,8 @@ td.wrap { overflow-wrap: anywhere; }
 .pill.new { color: var(--accent); font-weight: 600; }
 .card.inner { box-shadow: none; border: 1px solid var(--line); margin: 8px 0; }
 .small-btn { font-size: 12px; padding: 2px 8px; margin-left: 8px; }
-.ax.mark { fill: var(--accent); }
+.ax.mark { fill: var(--accent); paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; cursor: help; }
+.mark-line { cursor: help; }
 .glossary dt { font-weight: 600; margin-top: 6px; } .glossary dd { margin: 0 0 4px 16px; }
 .settings-layout > *, .kv > * { min-width: 0; } .kv > div { overflow-wrap: anywhere; }
 .chart-box.zoomable { cursor: zoom-in; }

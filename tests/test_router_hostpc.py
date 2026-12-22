@@ -123,6 +123,10 @@ def test_router_speedtest_history_and_run():
     assert "no result" in rst.parse_run('{"type":"log","level":"error","message":"Timeout"}', "")["error"]
     sc = rst.run_script("1.1.1.1")
     assert "--accept-license" in sc and "rm -f /tmp/ml_ping.txt /tmp/ml_ookla.jsonl" in sc and "nvram" not in sc
+    # Ookla 3.8 refuses the licence flags and needs the firmware's config address: both decided on the router
+    assert 'grep -q accept-license && A=' in sc and "config.speedtest.net" in sc and '${C:+-c "$C"}' in sc
+    err = "/usr/sbin/ookla: Unrecognized option: --accept-license\n"
+    assert rst.parse_run("", "", err)["error"].endswith("Unrecognized option: --accept-license")
 
 
 def test_add_speed_tests_dedupes(tmp_home):

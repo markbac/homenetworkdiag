@@ -3,8 +3,9 @@
 Two parts:
 - ``parse_history``: the results the router already stores in /jffs/.sys/OOKLA/ookla_history (tests run from
   the ASUS app or web UI). Read-only; always available.
-- ``run_script`` / ``parse_run``: run the firmware's own Ookla CLI (/usr/sbin/ookla). Running it needs Ookla's
-  licence and GDPR terms accepted, so it only happens when the user switches it on in Settings. A ping loop
+- ``run_script`` / ``parse_run``: run the firmware's own Ookla CLI (/usr/sbin/ookla). Older builds need Ookla's
+  licence flags; 3.8 (firmware from late 2026) refuses them and needs the firmware's own -c config address,
+  read from libshared. It only runs when the user switches it on in Settings. A ping loop
   on the router runs alongside, so latency before, during download and during upload gives the bufferbloat
   grade the same way as the PC's test. Only temporary files in /tmp are written (and removed); no settings.
 """
@@ -68,15 +69,18 @@ def run_script(ping_target: str = "1.1.1.1") -> str:
     return f"""rm -f /tmp/ml_ping.txt /tmp/ml_ookla.jsonl; touch /tmp/ml_run
 ( while [ -f /tmp/ml_run ]; do echo "$(date +%s) $(ping -c 1 -W 1 '{t}' 2>/dev/null | grep -o 'time=[0-9.]*')"; usleep 250000 2>/dev/null || sleep 1; done > /tmp/ml_ping.txt ) &
 sleep 4
-/usr/sbin/ookla --accept-license --accept-gdpr -f jsonl -p yes --progress-update-interval=500 > /tmp/ml_ookla.jsonl 2>/dev/null
+A=""; /usr/sbin/ookla -h 2>&1 | grep -q accept-license && A="--accept-license --accept-gdpr"
+C=$(strings /usr/lib/libshared.so 2>/dev/null | grep -m1 '^https://config.speedtest.net/')
+/usr/sbin/ookla $A ${{C:+-c "$C"}} -f jsonl -p yes --progress-update-interval=500 > /tmp/ml_ookla.jsonl 2>/tmp/ml_ookla.err
 sleep 2; rm -f /tmp/ml_run; sleep 2
 echo "@@@ ookla"; cat /tmp/ml_ookla.jsonl; echo
 echo "@@@ ping"; cat /tmp/ml_ping.txt; echo
-rm -f /tmp/ml_ping.txt /tmp/ml_ookla.jsonl
+echo "@@@ ookla_err"; head -c 600 /tmp/ml_ookla.err; echo
+rm -f /tmp/ml_ping.txt /tmp/ml_ookla.jsonl /tmp/ml_ookla.err
 """
 
 
-def parse_run(ookla_jsonl: str, ping_text: str) -> dict[str, Any]:
+def parse_run(ookla_jsonl: str, ping_text: str, stderr: str = "") -> dict[str, Any]:
     """Ookla progress/result events + timestamped pings -> one speed test row with loaded latency."""
     events = []
     for line in ookla_jsonl.splitlines():
@@ -87,7 +91,8 @@ def parse_run(ookla_jsonl: str, ping_text: str) -> dict[str, Any]:
     result = next((e for e in events if e.get("type") == "result"), None)
     errors = [e.get("message") for e in events if e.get("type") == "log" and e.get("level") == "error"]
     if not result:
-        return {"error": "router speed test gave no result" + (f": {errors[-1]}" if errors else "")}
+        why = errors[-1] if errors else next((ln.strip() for ln in stderr.splitlines() if ln.strip()), "")
+        return {"error": "router speed test gave no result" + (f": {why[:200]}" if why else "")}
     row = _result_row(result)
 
     def window(kind: str) -> tuple[float, float] | None:
