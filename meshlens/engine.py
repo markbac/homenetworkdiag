@@ -136,7 +136,8 @@ class Engine:
                "switch_status": dict(self.switches.status.get("sources") or {})}
         res = analysis.analyse(db.events(since, limit=200000), db.station_samples_since(since), db.latest_radio(),
                                db.units(), db.devices(), db.latest_settings(), self.cfg.analysis, now, net=net,
-                               hidden=[(h["rule"], h["subject"]) for h in db.hidden_issues()])
+                               hidden=[(h["rule"], h["subject"]) for h in db.hidden_issues()],
+                               normals=db.device_normals_get(), pairs=self.pairs(), hours=hours)
         # Issue history: new / ongoing, and what was resolved (only from the standard 24 h view).
         try:
             log = db.log_issues(res["issues"], now) if hours == 24 else {}

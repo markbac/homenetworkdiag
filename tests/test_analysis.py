@@ -182,3 +182,74 @@ def test_node_ping_targets_include_unreadable_nodes_still_in_the_mesh():
              {"mac": "old", "role": "node", "ip": "10.0.11.99", "alias": "Gone", "reachable": 0}]
     got = node_ping_targets(units, polled={"r", "a", "g"})
     assert [t["label"] for t in got] == ["First Floor", "Garden"]
+
+
+# ---------------------------------------------------------------- judged against each device's own normal (D-40)
+PHONE = "3a:99:7f:fd:a8:ed"
+
+
+def _normal(median, p90, days=14, **kw):
+    return {"ready": days >= 7, "days": days, "disc_median": median, "disc_p90": p90, "patch_median": 0,
+            "patch_p90": 0, "units": kw.get("units", {}), "bands": {}, "rssi_median": None, "hours": [0] * 24,
+            "patch_hours": [0] * 24}
+
+
+def _drops(mac, n, every=300, start=20000):
+    return [ev(start - i * every, "disconnect", mac) for i in range(n)]
+
+
+def test_phone_roaming_not_flagged():
+    devs = [{"mac": PHONE, "name": "Pixel-10-Pro", "dtype": "phone / tablet", "randomised": 1}]
+    res = analyse(_drops(PHONE, 14), samples(PHONE, -74), [], UNITS, devs, {}, now=NOW,
+                  normals={PHONE: _normal(40, 70)})
+    assert not {r for r, s in rules(res) if s == PHONE} & {"flapping", "dropping_more", "weak_signal", "slow_link"}
+
+
+def test_phone_far_above_normal_flagged():
+    devs = [{"mac": PHONE, "name": "Pixel-10-Pro", "dtype": "phone / tablet", "randomised": 1}]
+    res = analyse(_drops(PHONE, 60, every=120), [], [], UNITS, devs, {}, now=NOW, normals={PHONE: _normal(8, 15)})
+    i = next(i for i in res["issues"] if i["rule"] == "dropping_more")
+    assert i["subject"] == PHONE and i["severity"] == "medium"
+    assert i["title"] == "Pixel-10-Pro is dropping far more than usual"
+    assert "60 disconnects" in i["evidence"] and "about 8 a day" in i["evidence"]
+
+
+def test_new_phone_no_normal_suppressed():
+    devs = [{"mac": PHONE, "name": "Pixel-10-Pro", "dtype": "phone / tablet", "randomised": 1}]
+    res = analyse(_drops(PHONE, 60, every=120), [], [], UNITS, devs, {}, now=NOW, normals={PHONE: _normal(8, 15, days=3)})
+    assert not {r for r, s in rules(res) if s == PHONE} & {"flapping", "dropping_more"}
+
+
+def test_flapping_grouped_once_per_device():
+    tv = "02:bb:00:00:00:01"
+    evs = [ev(80000 - h * 7200 - k * 60, "disconnect", tv) for h in range(9) for k in range(8)]
+    res = analyse(evs, [], [], UNITS, [{"mac": tv, "name": "TV", "dtype": "tv / streamer"}], {}, now=NOW)
+    flaps = [i for i in res["issues"] if i["rule"] == "flapping" and i["subject"] == tv]
+    assert len(flaps) == 1 and flaps[0]["count"] == 72 and flaps[0]["bursts"] == 9
+
+
+def test_fixed_at_normal_is_low():
+    tv = "02:bb:00:00:00:01"
+    res = analyse(_drops(tv, 10, every=200), [], [], UNITS, [{"mac": tv, "name": "TV", "dtype": "tv / streamer"}], {},
+                  now=NOW, normals={tv: _normal(12, 20, days=20)})
+    i = next(i for i in res["issues"] if i["rule"] == "flapping")
+    assert i["severity"] == "low" and "its normal for 20 days" in i["evidence"]
+
+
+def test_regular_pattern_detected():
+    tv = "02:bb:00:00:00:01"
+    base = NOW - (NOW % 3600) - 22 * 3600 + 120           # :02 past the hour
+    evs = [{"ts": base + h * 7200 + k * 60, "kind": "disconnect", "mac": tv, "unit": ROUTER, "iface": "ra1",
+            "band": "2.4", "detail": {}} for h in range(6) for k in range(7)]
+    res = analyse(evs, [], [], UNITS, [{"mac": tv, "name": "TV", "dtype": "tv / streamer"}], {}, now=NOW)
+    i = next(i for i in res["issues"] if i["rule"] == "flapping")
+    assert i["pattern"] == {"minute": 2, "every_h": 2} and "every 2 h at :02" in i["evidence"]
+
+
+def test_fixed_moved_unit():
+    tv = "02:bb:00:00:00:01"
+    sm = samples(tv, -60, unit=NODE, n=80)
+    res = analyse([], sm, [], UNITS, [{"mac": tv, "name": "TV", "dtype": "tv / streamer"}], {}, now=NOW,
+                  normals={tv: _normal(0, 0, units={ROUTER: 0.97, NODE: 0.03})})
+    i = next(i for i in res["issues"] if i["rule"] == "moved_unit")
+    assert i["severity"] == "low" and "Upstairs" in i["title"] and "Main" in i["evidence"]

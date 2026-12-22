@@ -77,6 +77,100 @@ def _issue(rule: str, severity: str, scope: str, subject: str | None, title: str
             "help": f"issue-{rule}", **extra}
 
 
+
+def _pattern(starts: list[float]) -> dict[str, int] | None:
+    """Bursts that start at the same minute past the hour (within 2 minutes), at least 4 times: a timer."""
+    if len(starts) < 4:
+        return None
+    mins = [time.localtime(t).tm_min for t in starts]
+    best = max(range(60), key=lambda m: sum(1 for x in mins if min(abs(x - m), 60 - abs(x - m)) <= 2))
+    near = [t for t, x in zip(starts, mins) if min(abs(x - best), 60 - abs(x - best)) <= 2]
+    if len(near) < 4 or len(near) < 0.8 * len(starts):
+        return None
+    gaps = sorted(b - a for a, b in zip(near, near[1:]))
+    every = max(1, round(statistics.median(gaps) / 3600)) if gaps else 1
+    minute = round(statistics.median(time.localtime(t).tm_min for t in near))
+    return {"minute": minute, "every_h": every}
+
+
+def _drop_issue(mac: str, name: str, kind: str, normal: dict[str, Any] | None, drops: list[dict[str, Any]],
+                bursts: list[tuple[float, float, int]], f: dict[str, Any], cfg: AnalysisConfig,
+                period_days: float) -> dict[str, Any] | None:
+    """One issue per device for its disconnects in the period, judged against its own normal (D-40)."""
+    total = len(drops)
+    first, last = bursts[0][0], bursts[-1][1]
+    usual = f"normally about {normal['disc_median']:.0f} a day (9 days in 10 under {normal['disc_p90']:.0f})" if normal else ""
+    if kind == "mobile":
+        # Phones roam and sleep: only "far more than usual" is worth a look, and only once we know usual.
+        if not normal:
+            return None
+        if not (total >= 3 * normal["disc_median"] * period_days and total > normal["disc_p90"] * period_days
+                and total >= 2 * cfg.flapping_count):
+            return None
+        return _issue(
+            "dropping_more", "medium", "device", mac, f"{name} is dropping far more than usual",
+            f"{total} disconnects between {_hm(first)} and {_hm(last)}; {usual}.",
+            "Phones and laptops disconnect all the time as they move and sleep, so MeshLens compares this one with its "
+            "own last few weeks. This is well above that: something changed (an update, a new place it is used, a "
+            "unit or setting that changed).",
+            ["Open the device and use \"What happened at…\" on one of the bursts to see where it was and what it did.",
+             "Check for a recent phone or laptop update, or a new battery-saving setting.",
+             "If it is always in one room now, check that room's nearest unit."],
+            first, last, count=total, bursts=len(bursts), vs_normal=round(total / max(1.0, normal["disc_median"] * period_days), 1))
+    good_signal = f["typical_rssi"] is not None and f["typical_rssi"] >= -67
+    pat = _pattern([b[0] for b in bursts])
+    at_normal = bool(normal) and total <= max(normal["disc_p90"] * period_days, cfg.flapping_count)
+    evidence = (f"Disconnected {total} times in {len(bursts)} burst{'s' if len(bursts) != 1 else ''} between "
+                f"{_hm(first)} and {_hm(last)}"
+                + (f"; its typical signal is {f['typical_rssi']:.0f} dBm" if f["typical_rssi"] is not None else "") + ".")
+    if pat:
+        evidence += (f" It drops every {pat['every_h']} h at :{pat['minute']:02d}: looks like a timer or scheduled "
+                     "check on the device, not the Wi-Fi.")
+    if at_normal:
+        evidence += f" This has been its normal for {normal['days']} days ({usual})."
+    elif normal:
+        evidence += f" That is more than usual: {usual}."
+    cause = ("Its signal is good, so the device itself is leaving: usually Wi-Fi power saving, a driver "
+             "problem, or the device sleeping and waking." if good_signal else
+             "It is disconnecting at a weak or unknown signal: coverage, interference or power saving.")
+    fixes = (["Turn off Wi-Fi power saving on the device (Windows: Power options and the adapter's Advanced "
+              "settings; phones: battery optimisation for the apps that matter).",
+              "Update the Wi-Fi driver or firmware.", "Forget the network on the device and join again."]
+             + ([USB_ADAPTER_HINT] if not good_signal else []))
+    if pat:
+        fixes.insert(0, "Look for a schedule on the device at that minute: an update check, energy saving, a sleep timer.")
+    return _issue("flapping", "low" if at_normal else "medium", "device", mac, f"{name} keeps disconnecting",
+                  evidence, cause, fixes, first, last, count=total, bursts=len(bursts), pattern=pat,
+                  at_normal=at_normal)
+
+
+def _moved_unit(mac: str, name: str, rows: list[dict[str, Any]], normal: dict[str, Any] | None, kind: str | None,
+                uname: Any) -> dict[str, Any] | None:
+    """A fixed device on a unit it rarely uses (< 10 % of its readings) for over an hour."""
+    if kind != "fixed" or not normal or not normal.get("units") or not rows:
+        return None
+    now_unit = rows[-1].get("unit")
+    if not now_unit or normal["units"].get(now_unit, 0) >= 0.10:
+        return None
+    since = rows[-1]["ts"]
+    for r in reversed(rows):
+        if r.get("unit") != now_unit:
+            break
+        since = r["ts"]
+    if rows[-1]["ts"] - since < 3600:
+        return None
+    usual = max(normal["units"], key=normal["units"].get)
+    return _issue(
+        "moved_unit", "low", "device", mac, f"{name} has moved to {uname(now_unit)}",
+        f"On {uname(now_unit)} since {_hm(since)}; normally on {uname(usual)} "
+        f"({normal['units'][usual]:.0%} of its readings over {normal['days']} days).",
+        "A device that doesn't move switching units usually means its usual unit was down, restarted, or a "
+        "setting changed, and it hasn't moved back.",
+        ["Check the usual unit is up; restart the device's Wi-Fi to let it pick again.",
+         "For a TV or console, binding it to its unit (AiMesh → the client → Bind) or a cable keeps it put."],
+        since, rows[-1]["ts"])
+
+
 def _thresholds(settings: dict[str, dict[str, str]], units: list[dict[str, Any]]) -> dict[str, int]:
     """Roaming-assistant thresholds per band from the main router's settings."""
     main = next((u["mac"] for u in units if u.get("role") == "router"), None)
@@ -95,16 +189,27 @@ def _thresholds(settings: dict[str, dict[str, str]], units: list[dict[str, Any]]
 def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]], radios: list[dict[str, Any]],
             units: list[dict[str, Any]], devices: list[dict[str, Any]], settings: dict[str, dict[str, str]],
             cfg: AnalysisConfig | None = None, now: float | None = None, net: dict[str, Any] | None = None,
-            hidden: Iterable[tuple[str, str]] | None = None) -> dict[str, Any]:
+            hidden: Iterable[tuple[str, str]] | None = None, normals: dict[str, dict[str, Any]] | None = None,
+            pairs: dict[str, str] | None = None, hours: float = 24.0) -> dict[str, Any]:
     """Run every rule. Returns issues (most severe first) and device / unit / network health.
 
     ``hidden``: (rule, subject) pairs the user chose to hide. Those issues are still returned, marked
     ``hidden: True``, but don't count towards the issue totals, the summary or the health scores.
     """
+    from .normals import canonicalise, device_kind
     cfg = cfg or AnalysisConfig()
     now = now or time.time()
-    events = sorted(events, key=lambda e: e["ts"])
+    normals = normals or {}
+    pairs = pairs or {}
+    period_days = max(hours, 1.0) / 24
+    events = sorted(canonicalise(events, pairs), key=lambda e: e["ts"])
+    samples = canonicalise(samples, pairs)
     devs = {d["mac"]: d for d in devices}
+    kind_of = {m: device_kind(d) for m, d in devs.items()}
+
+    def ready(mac: str) -> dict[str, Any] | None:
+        n = normals.get(mac)
+        return n if n and n.get("ready") else None
     unit_name = {}
     for u in units:
         for m in [u["mac"], *(u.get("macs") or [])]:
@@ -214,23 +319,19 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                 sticky[0]["ts"], sticky[-1]["ts"], count=len(sticky)))
 
         drops = kinds.get("disconnect", [])
-        for start, end, n in _bursts([e["ts"] for e in drops], cfg.flapping_count, cfg.flapping_minutes * 60):
-            good_signal = f["typical_rssi"] is not None and f["typical_rssi"] >= -67
-            issues.append(_issue(
-                "flapping", "medium", "device", mac, f"{name} keeps disconnecting",
-                f"Disconnected {n} times between {_hm(start)} and {_hm(end)}"
-                + (f"; its typical signal is {f['typical_rssi']:.0f} dBm" if f["typical_rssi"] is not None else "") + ".",
-                ("Its signal is good, so the device itself is leaving: usually Wi-Fi power saving, a driver "
-                 "problem, or the device sleeping and waking." if good_signal else
-                 "It is disconnecting at a weak or unknown signal: coverage, interference or power saving."),
-                (["Turn off Wi-Fi power saving on the device (Windows: Power options and the adapter's Advanced "
-                  "settings; phones: battery optimisation for the apps that matter).",
-                  "Update the Wi-Fi driver or firmware.", "Forget the network on the device and join again."]
-                 + ([USB_ADAPTER_HINT] if not good_signal else [])),
-                start, end, count=n))
+        bursts = _bursts([e["ts"] for e in drops], cfg.flapping_count, cfg.flapping_minutes * 60)
+        if bursts:
+            issue = _drop_issue(mac, name, kind_of.get(mac, "unknown"), ready(mac), drops, bursts, f, cfg, period_days)
+            if issue:
+                issues.append(issue)
 
     for mac, f in facts.items():
         name = dname(mac)
+        if kind_of.get(mac) == "mobile":
+            continue   # a phone's signal and link rate follow where it is carried and whether it is asleep
+        moved = _moved_unit(mac, name, smp.get(mac, []), ready(mac), kind_of.get(mac), uname)
+        if moved:
+            issues.append(moved)
         if f["typical_rssi"] is not None and f["typical_rssi"] < cfg.weak_rssi_dbm and f["samples"] >= 5:
             issues.append(_issue(
                 "weak_signal", "medium", "device", mac, f"{name} has a weak signal",
@@ -443,8 +544,15 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                  "separate IoT network on 2.4 GHz only."]))
 
     # ------------------------------------------------ patterns across devices
-    scores = {mac: device_score(f["kicks"], f["roam_attempts"], f["disconnects"], f["typical_rssi"], f["slow"])
-              for mac, f in facts.items()}
+    def _score(mac: str, f: dict[str, Any]) -> int:
+        if kind_of.get(mac) != "mobile":
+            return device_score(f["kicks"], f["roam_attempts"], f["disconnects"], f["typical_rssi"], f["slow"])
+        # Phones: only drops above their own normal count, and signal/rate follow the person carrying it.
+        n = ready(mac)
+        extra = max(0, f["disconnects"] - round(n["disc_p90"] * period_days)) if n else 0
+        return device_score(f["kicks"], f["roam_attempts"], extra, None, False)
+
+    scores = {mac: _score(mac, f) for mac, f in facts.items()}
     by_vendor: dict[str, list[str]] = defaultdict(list)
     for mac in facts:
         v = (devs.get(mac) or {}).get("vendor")
