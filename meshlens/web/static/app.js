@@ -512,7 +512,8 @@ const SECTIONS = [
   { id: "web", title: "Web interface", help: "set-web", note: "A new address or port takes effect after MeshLens restarts. The login settings apply at once.", fields: [
     { k: "bind", label: "Listen on", type: "text", hint: "0.0.0.0 = whole LAN, 127.0.0.1 = this PC only" }, { k: "port", label: "Port", type: "number" },
     { k: "login_at_home", label: "Ask for the password at home too (off = only when connecting from outside)", type: "bool" },
-    { k: "home_names", label: "Names you use for MeshLens at home (one per line)", type: "list", hint: "e.g. meshlens.example.uk, or .example.uk for every name in it. IP addresses and .local names always count." }] },
+    { k: "home_names", label: "Names you use for MeshLens at home (one per line)", type: "list", hint: "e.g. meshlens.example.uk, or .example.uk for every name in it. IP addresses and .local names always count." },
+    { k: "frame_ancestors", label: "Pages allowed to show MeshLens inside them (one per line)", type: "list", hint: "e.g. a wall board: http://board.example.uk or http://10.0.10.5:8101. Leave empty so no other page can." }] },
   { id: "export", title: "Export data", help: "export", custom: renderExport },
   { id: "updates", title: "Updates", help: "updates", custom: renderUpdates },
   { id: "status", title: "Status", help: "troubleshooting", custom: renderStatus },

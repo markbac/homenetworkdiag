@@ -57,6 +57,7 @@ class WebConfig:
     port: int = 8787
     login_at_home: bool = True       # False: no password from the home subnets, still asked for from anywhere else
     home_names: list[str] = field(default_factory=list)   # names used at home, e.g. meshlens.example.uk or .example.uk
+    frame_ancestors: list[str] = field(default_factory=list)   # pages allowed to show MeshLens in a frame (D-43), e.g. http://board.example.uk
 
 
 @dataclass
@@ -302,6 +303,9 @@ def validate(cfg: Config) -> list[str]:
     for s in cfg.web.home_names:
         if not re.fullmatch(r"\.?[a-z0-9-]+(\.[a-z0-9-]+)*", s.lower()):
             errs.append(f"'{s}' is not a name (use e.g. meshlens.example.uk, or .example.uk for every name in it)")
+    for s in cfg.web.frame_ancestors:
+        if not re.fullmatch(r"https?://[a-z0-9.-]+(:\d{1,5})?", s.lower().rstrip("/")):
+            errs.append(f"'{s}' is not a web address (use e.g. http://board.example.uk or http://10.0.10.5:8101)")
     if cfg.router.poll_seconds < 15:
         errs.append("router poll interval must be at least 15 seconds")
     if cfg.retention.raw_days < 1 or cfg.retention.summary_days < cfg.retention.raw_days:

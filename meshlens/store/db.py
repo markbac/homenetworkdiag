@@ -317,6 +317,39 @@ def firmware_key(fw: str | None) -> str | None:
     return m.group(1) if m else ((fw or "").strip() or None)
 
 
+FLAP_SECONDS = 3600
+
+
+def _fw_note(name: str, a: str, b: str) -> str:
+    return f"Firmware on {name} changed: {a} → {b} (recorded automatically)"
+
+
+def collapse_firmware_flaps() -> int:
+    """Remove automatically recorded firmware changes that were undone within the hour (pairs cancel out).
+    Returns how many notes were removed; safe to run again."""
+    import re
+    pat = re.compile(r"^Firmware on (.+) changed: (\S+) → (\S+) \(recorded automatically\)$")
+    with _write_lock:
+        c = conn()
+        rows = c.execute("SELECT id, ts, note FROM changes WHERE note LIKE 'Firmware on % (recorded automatically)' "
+                         "ORDER BY ts, id").fetchall()
+        kept: dict[str, list[tuple[int, float, str, str]]] = {}
+        gone: list[int] = []
+        for rid, ts, note in rows:
+            m = pat.match(note)
+            if not m:
+                continue
+            name, a, b = m.groups()
+            stack = kept.setdefault(name, [])
+            if stack and stack[-1][2] == b and stack[-1][3] == a and ts - stack[-1][1] <= FLAP_SECONDS:
+                gone += [stack.pop()[0], rid]
+            else:
+                stack.append((rid, ts, a, b))
+        c.executemany("DELETE FROM changes WHERE id = ?", [(i,) for i in gone])
+        c.commit()
+    return len(gone)
+
+
 def upsert_unit(mac: str, **fields: Any) -> None:
     """Insert or update a mesh unit. A firmware change on a known unit is recorded as a change (Settings → Changes)."""
     mac = mac.lower()
@@ -331,8 +364,15 @@ def upsert_unit(mac: str, **fields: Any) -> None:
             a, b = firmware_key(old[0]), firmware_key(cols["firmware"])
             if a and b and a != b:
                 name = cols.get("alias") or old[1] or cols.get("model") or old[2] or mac
-                c.execute("INSERT INTO changes(ts, note) VALUES (?, ?)",
-                          (time.time(), f"Firmware on {name} changed: {a} → {b} (recorded automatically)"))
+                now = time.time()
+                # During an update the router and the unit can report different versions on alternate polls;
+                # a change that undoes this unit's previous one within the hour cancels it instead.
+                undo = c.execute("SELECT id FROM changes WHERE note = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+                                 (_fw_note(name, b, a), now - FLAP_SECONDS)).fetchone()
+                if undo:
+                    c.execute("DELETE FROM changes WHERE id = ?", (undo[0],))
+                else:
+                    c.execute("INSERT INTO changes(ts, note) VALUES (?, ?)", (now, _fw_note(name, a, b)))
         c.commit()
 
 
