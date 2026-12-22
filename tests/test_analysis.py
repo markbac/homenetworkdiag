@@ -263,7 +263,7 @@ def test_fixed_moved_unit():
 
 # ---------------------------------------------------------------- episodes as issues
 def _joins(mac, starts, unit=ROUTER):
-    return [ev(s - k * 30, "connect", mac, unit=unit) for s in starts for k in range(3)]
+    return [ev(s - k * 30, "connect", mac, unit=unit if k % 2 else NODE) for s in starts for k in range(3)]
 
 
 def test_rough_patches_fixed_device_low():
@@ -321,3 +321,13 @@ def test_unknown_unit_name_falls_back_to_mac():
     res = analyse([], sorted(sm, key=lambda s: s["ts"]), [], UNITS, [], {}, now=NOW)
     i = next(i for i in res["issues"] if i["rule"] == "six_ghz_edge")
     assert gone in i["title"]
+
+
+def test_one_join_to_a_struggling_unit_is_not_an_issue():
+    units = [UNITS[0], {**UNITS[1], "ip": "10.0.11.14"}]
+    t = NOW - 3000
+    pings = [{"ts": t // 60 * 60, "target": "10.0.11.14", "kind": "node", "label": "Upstairs", "lost": 1, "sent": 30,
+              "avg_ms": 50, "min_ms": 2, "max_ms": 700, "jitter_ms": 30, "p95_ms": 620}]
+    evs = [{"ts": t, "kind": "connect", "mac": PHONE, "unit": NODE, "iface": "ath1", "band": "5", "detail": {}}]
+    res = analyse(evs, [], [], units, [], {}, now=NOW, net={"pings": pings})
+    assert "joined_struggling_unit" not in {r for r, _ in rules(res)}

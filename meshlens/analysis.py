@@ -78,6 +78,10 @@ def _issue(rule: str, severity: str, scope: str, subject: str | None, title: str
 
 
 
+def _dur(s: float) -> str:
+    return f"{max(1, round(s / 60))} min" if s < 5400 else f"{s / 3600:.0f} h"
+
+
 def _by_unit(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     out: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in rows:
@@ -608,7 +612,7 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
         issues.append(_issue(
             "leftover_listing", "low", "unit", unit, f"{uname(unit)} keeps listing devices after they leave",
             f"{len(rows)} times a device stayed in {uname(unit)}'s list after joining another unit (longest "
-            f"{max(1, round(longest / 60))} min): " + ", ".join(sorted({dname(r['mac']) for r in rows})[:5]) + ".",
+            f"{_dur(longest)}): " + ", ".join(sorted({dname(r['mac']) for r in rows})[:5]) + ".",
             "When a device moves without saying goodbye, the old unit keeps it listed until it times out. Traffic "
             "for it can be sent the wrong way meanwhile, and client counts are too high.",
             ["Nothing to set on stock ASUS firmware; if it is frequent, keep the unit's firmware up to date.",
@@ -617,6 +621,8 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
 
     sj = episodes.struggling_joins(events, (net or {}).get("pings") or [], units)
     for unit, rows in _by_unit(sj).items():
+        if len(rows) < 2:
+            continue
         worst = max(rows, key=lambda r: (r["lost"], r["p95"] or 0))
         issues.append(_issue(
             "joined_struggling_unit", "medium" if len(rows) >= 5 else "low", "unit", unit,

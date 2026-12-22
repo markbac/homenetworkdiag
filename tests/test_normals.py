@@ -123,3 +123,10 @@ def test_normals_stored_and_learned_by_engine(tmp_home):
     assert learned["02:00:00:00:00:01"]["ready"] is True
     stored = db.device_normals_get()["02:00:00:00:00:01"]
     assert stored["disc_median"] == 3 and stored["updated"] == NOW
+
+
+def test_patch_normal_only_counts_days_with_join_data():
+    daily = [{"day": _day(n), "mac": "p", "disconnects": 1} for n in range(1, 21)]
+    patch_ts = [NOW - 86400 * k for k in (1, 2, 3, 4, 5) for _ in range(2)]
+    n = normals.learn(daily, [], {"p": patch_ts}, NOW, events_from=NOW - 6 * 86400)["p"]
+    assert n["patch_median"] == 2 and n["days"] == 20

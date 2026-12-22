@@ -53,3 +53,9 @@ def test_story_no_data():
 def test_story_quiet_period():
     s = story.story("p", T, 1800, [], [sm(-100, "first", "6", -60), sm(100, "first", "6", -62)], [], UNITS, "Pixel")
     assert "stayed on First Floor" in s["headline"]
+
+
+def test_headline_uses_patch_nearest_the_time_asked():
+    later = [ev(900 + k * 20, "connect", u, "5") for k, u in enumerate(["garden", "first", "main", "garden"])]
+    s = story.story("p", T + 300, 1800, EVENTS + later, SAMPLES, PINGS, UNITS, "Pixel")
+    assert "changed units 3 times in 76 s" in s["headline"]

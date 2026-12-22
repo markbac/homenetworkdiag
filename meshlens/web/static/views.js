@@ -155,6 +155,66 @@ async function loadSpeed() {
       <td class="small ${t.error ? "bad" : "muted"} wrap">${esc(t.error || `${t.trigger} · ${t.server || ""}`)}</td></tr>`).join("") + "</tbody>";
 }
 
+// ---------------------------------------------------------------- what is normal for a device, and "What happened at…"
+const USE_LABEL = { mobile: "Carried around (phone, tablet, laptop)", fixed: "Stays put (TV, PC, speaker, console)",
+  gadget: "Smart gadget (plug, bulb, sensor)", unknown: "Not sure" };
+
+function hoursText(arr, min = 0.5) {
+  const on = (arr || []).map((v, h) => [v, h]).filter(([v]) => v >= min).map(([, h]) => h);
+  if (!on.length) return "rarely online";
+  if (on.length === 24) return "all day";
+  const runs = []; let start = on[0], prev = on[0];
+  for (const h of on.slice(1).concat([99])) { if (h !== prev + 1) { runs.push(start === prev ? `${start}h` : `${start}–${prev + 1}h`); start = h; } prev = h; }
+  return runs.join(", ");
+}
+
+function deviceNormal(d) {
+  const n = d.normal, kind = USE_LABEL[d.kind] || d.kind;
+  const share = (o) => Object.entries(o || {}).slice(0, 3).map(([k, v]) => `${esc(k.includes(":") ? unitName(k) : bandLabel(k))} ${Math.round(v * 100)}%`).join(", ");
+  const normal = !n ? '<p class="muted small">MeshLens hasn\'t learned this device yet: it needs a day of history, and a week before it uses it.</p>'
+    : `<div class="kv">
+      <div>Learned from</div><div>${esc(n.days)} day${n.days === 1 ? "" : "s"}${n.ready ? "" : ' <span class="muted small">(used once it has 7)</span>'}</div>
+      <div>Disconnects</div><div>usually about ${esc(Math.round(n.disc_median))} a day, 9 days in 10 under ${esc(Math.round(n.disc_p90))}</div>
+      <div>Rough patches</div><div>usually about ${esc(Math.round(n.patch_median))} a day${(n.patch_hours || []).some((x) => x) ? ` · most around ${esc(hoursText(n.patch_hours.map((x) => x / Math.max(...n.patch_hours)), 0.5))}` : ""}</div>
+      <div>Usual units</div><div>${share(n.units) || "–"}</div>
+      <div>Usual bands</div><div>${share(n.bands) || "–"}</div>
+      <div>Usual signal</div><div class="${rssiClass(n.rssi_median)}">${n.rssi_median != null ? esc(Math.round(n.rssi_median)) + " dBm" : "–"}</div>
+      <div>Usually online</div><div>${esc(hoursText(n.hours))}</div></div>`;
+  const pts = d.patches || [];
+  const patches = pts.length ? `<ul class="small">${pts.slice(-8).reverse().map((p) => `<li>${esc(fmtTime(p.from))} · ${esc(p.joins)} joins in ${esc(Math.round(p.to - p.from))} s · ${p.units.map((u) => esc(unitName(u))).join(" → ")}
+      <a href="#" data-story-at="${esc((p.from + p.to) / 2)}">What happened? →</a></li>`).join("")}</ul>` : '<p class="muted small">No rough patches in the last 24 h.</p>';
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return `<h3>Normal for this device <button class="help" data-help="device-normal">?</button></h3>
+    <p class="small">${esc(kind)}${d.user_kind ? "" : ' <span class="muted">(guessed; change it under Your notes)</span>'}${(d.addresses || []).length > 1 ? ` · also uses ${d.addresses.filter((m) => m !== d.mac).map((m) => `<span class="mono">${esc(m)}</span>`).join(", ")} (Wi-Fi 7 multi-link)` : ""}</p>
+    ${normal}
+    <h3>Rough patches today <button class="help" data-help="issue-rough_patches">?</button></h3>${patches}
+    <h3>What happened at… <button class="help" data-help="device-story">?</button></h3>
+    <form id="story-form" class="inline-form"><input type="datetime-local" id="story-at" value="${now}"> <button type="submit">Explain</button></form>
+    <div id="story-out"></div>`;
+}
+
+async function showStory(mac, at) {
+  const out = $("#story-out"); out.innerHTML = '<p class="muted">Reading what happened…</p>';
+  try {
+    const s = await api(`/api/devices/${encodeURIComponent(mac)}/story?at=${Math.round(at)}&span=1800`);
+    const tone = { ok: "good", warn: "warn", bad: "bad", info: "muted" };
+    out.innerHTML = `<p><b>${esc(s.headline)}</b></p>` + (s.steps.length ? `<ol class="story small">${s.steps.map((x) =>
+      `<li><span class="muted">${esc(x.time)}</span> <span class="${tone[x.tone] || ""}">${esc(x.text)}</span></li>`).join("")}</ol>` : "")
+      + ((s.units_health || []).some((u) => u.struggling) ? `<p class="small">Units struggling then: ${s.units_health.filter((u) => u.struggling)
+        .map((u) => `${esc(u.name)} (up to ${esc(u.worst_lost)} of 30 pings lost${u.worst_p95 ? `, slowest ${esc(Math.round(u.worst_p95))} ms` : ""})`).join("; ")}</p>` : "");
+  } catch (e) { out.innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
+}
+
+function wireStory(d) {
+  const f = $("#story-form"); if (!f) return;
+  f.onsubmit = (e) => { e.preventDefault(); const v = $("#story-at").value; if (v) showStory(d.mac, new Date(v).getTime() / 1000); };
+  document.querySelectorAll("[data-story-at]").forEach((a) => (a.onclick = (e) => {
+    e.preventDefault(); const at = +a.dataset.storyAt;
+    $("#story-at").value = new Date(at * 1000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    showStory(d.mac, at); $("#story-out").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
+}
+
 // ---------------------------------------------------------------- device drawer extras (ports, services, names)
 function deviceExtras(d) {
   const names = Object.entries(d.names || {}).map(([k, v]) => `${esc(v)} <span class="muted small">${esc(k)}</span>`).join(", ");

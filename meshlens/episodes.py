@@ -12,7 +12,8 @@ PATCH_SECONDS = 120      # ... within this many seconds make a rough patch
 
 
 def rough_patches(events: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Per device: runs of >= 3 joins within 2 minutes, merged when they touch (within 2 minutes of each other).
+    """Per device: runs of >= 3 joins within 2 minutes, merged when they touch (within 2 minutes of each other),
+    that visit at least two units or bands.
 
     Each: ``from``, ``to``, ``joins``, ``units`` and ``bands`` visited in order (no repeats)."""
     joins: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -39,6 +40,8 @@ def rough_patches(events: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, 
                 runs[-1].append(e)
             else:
                 runs.append([e])
+        # Rejoining the same unit on the same band is "keeps disconnecting", not hopping between units.
+        runs = [r for r in runs if len({(e.get("unit"), e.get("band")) for e in r}) >= 2]
         if runs:
             out[mac] = [{"from": r[0]["ts"], "to": r[-1]["ts"], "joins": len(r),
                          "units": _uniq(e.get("unit") for e in r), "bands": _uniq(e.get("band") for e in r)}

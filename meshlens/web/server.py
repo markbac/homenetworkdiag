@@ -269,6 +269,16 @@ async def device(request: web.Request) -> web.Response:
     d["inventory"] = db.inventory_events(time.time() - 30 * 86400, mac)[:50]
     d["names"] = json.loads(d.get("names") or "{}")
     d["services"] = json.loads(d.get("services") or "[]")
+    # What is normal for it (D-40), its other addresses (D-41) and today's rough patches.
+    from .. import episodes, normals
+    canon, macs = _family(request.app[ENGINE], mac)
+    d["kind"] = normals.device_kind(d)
+    d["kind_guess"] = normals.device_kind({**d, "user_kind": None})
+    d["normal"] = db.device_normals_get().get(canon)
+    d["addresses"] = macs
+    fam = normals.canonicalise([e for m in macs for e in (evs if m == mac else db.events(since, mac=m, limit=5000))],
+                               {m: canon for m in macs if m != canon})
+    d["patches"] = episodes.rough_patches(fam).get(canon, [])
     return web.json_response(d)
 
 

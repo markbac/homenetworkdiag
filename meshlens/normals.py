@@ -32,6 +32,8 @@ def device_kind(dev: dict[str, Any] | None) -> str:
     """``mobile`` | ``fixed`` | ``gadget`` | ``unknown``. The user's type wins, then names that say it, then the
     classified type."""
     d = dev or {}
+    if (d.get("user_kind") or "") in KINDS:
+        return d["user_kind"]
     user = (d.get("user_type") or "").strip().lower()
     if user:
         if user in KINDS:
@@ -90,11 +92,12 @@ def _pct(xs: list[float], p: float) -> float:
 
 
 def learn(daily: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]], patches: dict[str, list[float]],
-          now: float | None = None, pairs: dict[str, str] | None = None) -> dict[str, dict[str, Any]]:
+          now: float | None = None, pairs: dict[str, str] | None = None,
+          events_from: float | None = None) -> dict[str, dict[str, Any]]:
     """Each device's normal from the last ``WINDOW_DAYS`` whole days (today left out).
 
     ``daily``: daily_device_summary rows; ``samples``: thinned station samples (ts, mac, unit, band, rssi);
-    ``patches``: rough-patch start times per device. Returns per mac: ``days``, ``ready``, ``disc_median``,
+    ``patches``: rough-patch start times per device, from join events starting at ``events_from``. Returns per mac: ``days``, ``ready``, ``disc_median``,
     ``disc_p90``, ``patch_median``, ``patch_p90``, ``units`` and ``bands`` (share of readings), ``rssi_median``,
     ``hours`` (share of days online in each local hour), ``patch_hours`` (rough patches per local hour)."""
     import datetime as dt
@@ -138,7 +141,9 @@ def learn(daily: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]], pa
     for mac in set(disc) | set(units):
         days = sorted(disc.get(mac, {}))
         d_counts = [disc[mac][d] for d in days]
-        p_counts = [per_patch[mac].get(d, 0) for d in days]
+        # Rough patches come from raw join events, which may not reach back as far as the daily summaries.
+        p_days = [d for d in days if events_from is None or time.mktime(dt.date.fromisoformat(d).timetuple()) >= events_from]
+        p_counts = [per_patch[mac].get(d, 0) for d in p_days]
         n_days = max(1, len({d for d, _h in online.get(mac, ())}))
         hours = [0.0] * 24
         for _d, h in online.get(mac, ()):

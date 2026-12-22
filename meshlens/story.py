@@ -124,7 +124,7 @@ def story(mac: str, at: float, span: float, events: Iterable[dict[str, Any]], sa
     patches = episodes.rough_patches(evs).get(mac, [])
     drops = [e for e in evs if e["kind"] in ("disconnect", "kick")]
     if patches:
-        p = max(patches, key=lambda p: p["joins"])
+        p = min(patches, key=lambda p: 0 if p["from"] <= at <= p["to"] else min(abs(p["from"] - at), abs(p["to"] - at)))
         head = (f"{name} changed units {p['joins']} times in {round(p['to'] - p['from'])} s at {_t(p['from'])} ("
                 + " → ".join(un(u) for u in p["units"]) + ")")
         hit = sorted({un(j["unit"]) for j in sj if p["from"] - 60 <= j["ts"] <= p["to"] + 60})

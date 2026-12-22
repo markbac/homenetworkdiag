@@ -325,6 +325,7 @@ async function openDevice(mac) {
       <div>Wi-Fi standard</div><div>${d.wifi_gen ? esc(d.wifi_gen) + (d.wifi_nss ? ` · ${esc(d.wifi_nss)} stream${d.wifi_nss > 1 ? "s" : ""}` : "") + (d.wifi_width ? ` · ${esc(d.wifi_width)} MHz` : "") : '<span class="muted">not seen yet</span>'}</div>
       <div>Last 24 h</div><div>${s.mac ? esc(`${s.kicks} kicks, ${s.roam_attempts} roam attempts, ${s.disconnects} disconnects`) : "no Wi-Fi events"}</div>
     </div>
+    ${typeof deviceNormal === "function" ? deviceNormal(d) : ""}
     ${typeof deviceExtras === "function" ? deviceExtras(d) : ""}
     ${d.issues.length ? "<h3>Issues</h3>" + d.issues.map((i, n) => renderIssue(i, n === 0)).join("") : ""}
     <p><a href="#" id="dev-events-link">Show this device's Wi-Fi events →</a></p>
@@ -341,6 +342,9 @@ async function openDevice(mac) {
       <label>Name <input name="user_name" value="${esc(d.user_name)}"></label>
       <label>Owner <input name="owner" value="${esc(d.owner)}"></label>
       <label>Room <input name="room" value="${esc(d.room)}"></label>
+      <label>How it's used <select name="user_kind">
+        ${[["", `Let MeshLens guess (${USE_LABEL[d.kind_guess] || "not sure"})`], ["mobile", USE_LABEL.mobile], ["fixed", USE_LABEL.fixed], ["gadget", USE_LABEL.gadget]]
+          .map(([v, t]) => `<option value="${v}" ${(d.user_kind || "") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
       <label>Type <input name="user_type" value="${esc(d.user_type)}" placeholder="e.g. gaming PC, console, camera"></label>
       <label>Tags <input name="tags" value="${esc(d.tags)}" placeholder="comma separated"></label>
       <label>Notes <input name="notes" value="${esc(d.notes)}"></label>
@@ -349,6 +353,7 @@ async function openDevice(mac) {
     </form>`;
   $("#drawer").hidden = false;
   deviceGraphs(d.mac, 24);
+  if (typeof wireStory === "function") wireStory(d);
   $("#dev-events-link").onclick = (ev) => { ev.preventDefault(); showDeviceEvents(d.mac); };
   $("#enrich").onsubmit = async (e) => {
     e.preventDefault();

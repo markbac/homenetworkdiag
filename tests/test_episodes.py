@@ -17,7 +17,7 @@ def test_rough_patch_needs_three_within_two_minutes():
 
 
 def test_rough_patches_merge_when_touching():
-    evs = [ev(t) for t in (0, 30, 60, 150, 200, 250)]
+    evs = [ev(t, unit=f"u{i % 2}") for i, t in enumerate((0, 30, 60, 150, 200, 250))]
     p = episodes.rough_patches(evs)["p"]
     assert len(p) == 1 and p[0]["joins"] == 6
 
@@ -65,3 +65,9 @@ def test_six_ghz_edge_fall_to_24():
 def test_six_ghz_strong_is_not_edge():
     rows = [sm(0, "first", "6", -60), sm(60, "first", "2.4", -50)]
     assert episodes.six_ghz_edge(rows) == []
+
+
+def test_same_unit_reconnects_are_not_a_rough_patch():
+    # The Roku rejoining Garden 21 times is "keeps disconnecting", not hopping between units.
+    assert episodes.rough_patches([ev(t, unit="garden", band="2.4") for t in (0, 20, 40, 60)]) == {}
+    assert episodes.rough_patches([ev(0, unit="g", band="2.4"), ev(20, unit="g", band="5"), ev(40, unit="g", band="2.4")])

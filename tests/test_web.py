@@ -233,7 +233,7 @@ def test_story_endpoint_merges_paired_addresses(tmp_home, monkeypatch):
     now = time.time()
     a, b = "3a:99:7f:fd:a8:ec", "3a:99:7f:fd:a8:ed"
     db.upsert_device(b, now, name="Pixel-10-Pro")
-    db.insert_events([{"ts": now - 100 + k, "unit": "u1", "kind": "connect", "mac": m, "iface": "ra1", "detail": {},
+    db.insert_events([{"ts": now - 100 + k, "unit": f"u{k}", "kind": "connect", "mac": m, "iface": "ra1", "detail": {},
                        "raw_hash": f"s{k}"} for k, m in enumerate([a, b, a])])
     engine = FakeEngine()
     engine.pairs = lambda: {a: b}
@@ -245,4 +245,25 @@ def test_story_endpoint_merges_paired_addresses(tmp_home, monkeypatch):
             assert s["mac"] == b and s["addresses"] == [b, a]
             assert "changed units 3 times" in s["headline"] and s["headline"].startswith("Pixel-10-Pro")
             assert (await c.get(f"/api/devices/{a}/story?at=x")).status == 400
+    run(scenario())
+
+
+def test_device_json_has_normal_and_kind(tmp_home, monkeypatch):
+    monkeypatch.setattr("meshlens.config.Config.save", lambda self: None)
+    now = time.time()
+    mac = "3a:99:7f:fd:a8:ed"
+    db.upsert_device(mac, now, name="Pixel-10-Pro")
+    db.device_normals_put({mac: {"ready": True, "days": 9, "disc_median": 4}}, now)
+    db.insert_events([{"ts": now - 100 + k * 20, "unit": f"u{k}", "kind": "connect", "mac": mac, "iface": "ra1",
+                       "detail": {}, "raw_hash": f"k{k}"} for k in range(3)])
+
+    async def scenario():
+        async with TestClient(TestServer(build_app(FakeEngine(), Auth(tmp_home / "web_auth.json")))) as c:
+            await c.post("/api/auth/setup", json={"password": "a-long-password"})
+            d = await (await c.get(f"/api/devices/{mac}")).json()
+            assert d["kind"] == "mobile" and d["normal"]["disc_median"] == 4 and d["addresses"] == [mac]
+            assert len(d["patches"]) == 1 and d["patches"][0]["joins"] == 3
+            await c.patch(f"/api/devices/{mac}", json={"user_kind": "fixed"})
+            d = await (await c.get(f"/api/devices/{mac}")).json()
+            assert d["kind"] == "fixed" and d["kind_guess"] == "mobile"
     run(scenario())

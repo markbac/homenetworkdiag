@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS devices (
   wifi_auth TEXT, unit TEXT, band TEXT,
   -- manual enrichment (ENR-01): always wins over detected values
   user_name TEXT, owner TEXT, room TEXT, user_type TEXT, tags TEXT, notes TEXT,
+  user_kind TEXT,                 -- the user's choice: mobile / fixed / gadget (D-40); empty = MeshLens guesses
   watched INTEGER DEFAULT 0,
   -- discovery (DEV-01, SVC-*)
   names TEXT,                     -- JSON {source: name}: dhcp, mdns, netbios, dns, ssdp
@@ -297,7 +298,7 @@ def upsert_device(mac: str, now: float, **fields: Any) -> None:
 
 def update_enrichment(mac: str, **fields: Any) -> bool:
     """Manual enrichment (ENR-01). Unknown keys are ignored."""
-    allowed = {"user_name", "owner", "room", "user_type", "tags", "notes", "watched"}
+    allowed = {"user_name", "owner", "room", "user_type", "user_kind", "tags", "notes", "watched"}
     cols = {k: v for k, v in fields.items() if k in allowed}
     if not cols:
         return False

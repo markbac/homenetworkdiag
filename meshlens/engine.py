@@ -428,7 +428,8 @@ class Engine:
         joins = normals.canonicalise(db.events(since, kinds=["connect"], limit=500000), pairs)
         patches = {m: [p["from"] for p in ps] for m, ps in episodes.rough_patches(joins).items()}
         day0 = (dt.date.fromtimestamp(now) - dt.timedelta(days=normals.WINDOW_DAYS + 1)).isoformat()
-        learned = normals.learn(db.daily_summary(day0), samples, patches, now, pairs)
+        first_join = min((e["ts"] for e in joins), default=now)
+        learned = normals.learn(db.daily_summary(day0), samples, patches, now, pairs, events_from=first_join)
         db.device_normals_put(learned, now)
         with self._lock:
             self._pairs = pairs
