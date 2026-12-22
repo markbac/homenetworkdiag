@@ -65,6 +65,8 @@ class Engine:
         try:
             from . import __version__
             db.note_app_version(__version__)
+            if (n := db.collapse_firmware_flaps()):
+                log.info("removed %d firmware changes that were undone within the hour", n)
         except Exception:
             log.exception("could not record the MeshLens version")
         self._thread = threading.Thread(target=self._loop, name="meshlens-engine", daemon=True)

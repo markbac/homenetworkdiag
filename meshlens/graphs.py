@@ -254,6 +254,54 @@ def unit_series(rows: list[dict[str, Any]], unit_names: dict[str, str]) -> dict[
     return out
 
 
+PEAK_KEYS = {"loss_pct", "Packet loss (router + internet)"}   # thinned by maximum, so a short loss stays visible
+MAX_POINTS = 600
+KEEP_KEYS = {"events", "clients"}
+
+
+def _is_series(v: Any) -> bool:
+    return isinstance(v, list) and len(v) > 0 and all(
+        isinstance(p, (list, tuple)) and len(p) == 2 and isinstance(p[0], (int, float)) for p in v[:3])
+
+
+def _thin_series(pts: list, n: int, peak: bool) -> list:
+    if len(pts) <= n:
+        return pts
+    t0, t1 = pts[0][0], pts[-1][0]
+    step = max(1e-9, (t1 - t0) / n)
+    out: list = []
+    cur, ts, vals = None, [], []
+
+    def flush() -> None:
+        if ts:
+            v = [x for x in vals if x is not None]
+            out.append([round(sum(ts) / len(ts), 1),
+                        (max(v) if peak else round(sum(v) / len(v), 3)) if v else None])
+
+    for t, v in pts:
+        k = min(n - 1, int((t - t0) / step))
+        if k != cur:
+            flush()
+            cur, ts, vals = k, [], []
+        ts.append(t)
+        vals.append(v)
+    flush()
+    return out
+
+
+def thin(g: Any, n: int = MAX_POINTS, key: str = "") -> Any:
+    """Cap every [[t, v], ...] series in the graphs payload at ``n`` points (time buckets, mean or peak).
+
+    Seven days of per-minute data was ~12 MB and tens of thousands of SVG points per chart; no chart is wider
+    than a few hundred pixels, so this loses nothing visible."""
+    if isinstance(g, dict):
+        # events and clients are already counts per time bucket: averaging them would change what they mean
+        return {k: v if k in KEEP_KEYS else thin(v, n, k) for k, v in g.items()}
+    if _is_series(g):
+        return _thin_series(g, n, key in PEAK_KEYS)
+    return g
+
+
 def collect(hours: float) -> dict[str, Any]:
     from .store import db
     now = time.time()
@@ -344,13 +392,16 @@ _cache: dict[float, tuple[float, dict[str, Any]]] = {}
 _cache_lock = __import__("threading").Lock()
 
 
-def collect_cached(hours: float, max_age: float = 60) -> dict[str, Any]:
-    """``collect`` at most once a minute per period, one at a time (it reads a lot of history)."""
+def collect_cached(hours: float, max_age: float | None = None) -> dict[str, Any]:
+    """``collect`` at most once a minute per period (every 5 minutes for a week or more), one at a time
+    (it reads a lot of history)."""
+    if max_age is None:
+        max_age = 300 if hours >= 168 else 60
     with _cache_lock:
         hit = _cache.get(hours)
         if hit and time.time() - hit[0] < max_age:
             return hit[1]
-        res = collect(hours)
+        res = thin(collect(hours))
         if len(_cache) > 8:
             _cache.clear()
         _cache[hours] = (time.time(), res)

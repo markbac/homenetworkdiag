@@ -3,10 +3,20 @@
 
 const HEAT = (ms) => ms < 25 ? "--good" : ms < 50 ? "--c5" : ms < 100 ? "--warn" : "--bad";
 
+let graphsSeq = 0;
 async function loadGraphs() {
-  await refreshBase();
-  const hours = $("#gr-hours").value;
-  const g = await api(`/api/graphs?hours=${hours}`);
+  const seq = ++graphsSeq, sel = $("#gr-hours"), hours = sel.value;
+  const sec = $("#graphs"), note = $("#gr-loading");
+  sec.classList.add("loading");
+  if (note) note.textContent = `Loading ${sel.selectedOptions[0].textContent}…${+hours >= 168 ? " (a week or more takes a few seconds)" : ""}`;
+  let g;
+  try {
+    await refreshBase();
+    g = await api(`/api/graphs?hours=${hours}`);
+  } finally {
+    if (seq === graphsSeq) { sec.classList.remove("loading"); if (note) note.textContent = ""; }
+  }
+  if (seq !== graphsSeq) return;            // the range changed again while this one loaded
   const C = Charts;
   C.time($("#gr-clients"), { series: g.clients.by_unit, type: "area", stacked: true, unit: "devices",
     empty: "Appears after a few router polls." });
