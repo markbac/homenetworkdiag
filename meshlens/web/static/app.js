@@ -70,7 +70,11 @@ const LOADERS = { overview: () => loadOverview(), analysis: () => loadAnalysis()
 
 function showTab(name, anchor) {
   if (!LOADERS[name]) name = "overview";
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== name));
   history.replaceState(null, "", "#" + name);
   return Promise.resolve(LOADERS[name]()).then(() => {

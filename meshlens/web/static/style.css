@@ -10,20 +10,11 @@
 /* The kit resets paragraph and heading margins; MeshLens's pages are written for the browser's usual spacing. */
 p { margin: 1em 0; } h1 { margin: .67em 0; } h2 { margin: .83em 0; } h3 { margin: 1em 0; }
 body { margin: 0; font: var(--nt-fs)/1.45 var(--nt-font-sans); background: var(--bg); color: var(--text); }
-/* The kit's header row, with the tabs under it; both stay at the top. */
-header.app-head { position: sticky; top: 0; z-index: 2; background: var(--nt-chrome); border-top: 2px solid var(--nt-accent); border-bottom: 1px solid var(--line); }
-header.app-head .nt-header { position: static; border: 0; }
+/* The kit's page layout (nt-shell-page) does the sticky header, the centred column and the tabs
+   (across the top; behind ☰ on phones). */
 header.app-head .nt-brand { flex-shrink: 0; }
 #poll { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header.app-head .nt-actions .small-btn { padding: 4px 10px; }
-/* Tabs look like the kit's menu: bold, with the open one filled in the accent colour. */
-nav#tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 16px 8px; }
-nav#tabs[hidden] { display: none; }
-nav#tabs button { background: none; border: 0; padding: 6px 12px; border-radius: var(--nt-r-sm); color: var(--text); cursor: pointer; font: inherit; font-weight: 600; }
-nav#tabs button:hover { background: var(--nt-accent-soft); color: var(--accent); }
-nav#tabs button.on { background: var(--accent); color: var(--on-accent); }
-@media (max-width: 640px) { nav#tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } nav#tabs button { flex-shrink: 0; } }
-main { padding: 20px; max-width: 1300px; margin: 0 auto; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; overflow-x: auto; }
 .card h3 { margin: 0 0 10px; font-size: 15px; } .narrow { max-width: 520px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
@@ -59,7 +50,7 @@ aside#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 1
 .timeline li.connect::before { background: var(--good); }
 .timeline li.roam_candidate::before, .timeline li.roam::before, .timeline li.moved_away::before { background: var(--warn); }
 canvas.spark { width: 100%; height: 70px; }
-@media (max-width: 600px) { main { padding: 10px; } .kv { grid-template-columns: 110px 1fr; } }
+@media (max-width: 600px) { .kv { grid-template-columns: 110px 1fr; } }
 textarea { width: 100%; display: block; margin-top: 4px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); color: var(--text); font: 13px ui-monospace, Consolas, monospace; }
 form label select { display: block; margin-top: 4px; }
@@ -151,7 +142,7 @@ svg.chart .ax { font: 11px system-ui, sans-serif; fill: var(--muted); }
 .qr { width: 220px; height: 220px; background: #fff; padding: 8px; border-radius: 8px; display: block; margin: 8px 0; }
 .url-row { margin: 10px 0; padding: 8px 10px; background: var(--chip); border-radius: 8px; }
 .url-row a { font-weight: 600; word-break: break-all; }
-@media (max-width: 700px) { header { gap: 10px; } nav button { padding: 6px 8px; } .grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
 .update-banner[hidden] { display: none; }
 
 /* Scrolling tables with headers that stay in view */

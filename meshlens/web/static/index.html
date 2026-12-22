@@ -23,8 +23,8 @@
 <script src="/static/router.js" defer></script>
 <script src="/static/guidance.js" defer></script>
 </head>
-<body>
-<header class="app-head">
+<body class="nt-shell-page">
+<header class="app-head nt-top">
   <div class="nt-header">
     <div class="nt-brand"><span class="nt-app-logo" aria-hidden="true"><img src="/icon-192.png" alt=""></span><span class="nt-brand-app">MeshLens</span></div>
     <span id="poll" class="muted"></span>
@@ -33,8 +33,8 @@
       <button type="button" class="nt-icon-btn" data-nt-appearance aria-label="Appearance" title="Appearance">◐</button>
       <button type="button" class="nt-icon-btn nt-suite-mark" data-nt-about aria-label="About" title="About"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 25V7l5.1 5.6M23.5 7v18l-5.1-5.6"/><circle cx="16" cy="16" r="3.4"/><ellipse cx="16" cy="16" rx="13.4" ry="5" transform="rotate(-24 16 16)" stroke="var(--nt-accent)" stroke-width="1.8"/></svg></button></div>
   </div>
-  <nav id="tabs" hidden>
-    <button data-tab="overview" class="on">Overview</button>
+  <nav id="tabs" class="nt-nav" aria-label="Pages" hidden>
+    <button data-tab="overview" class="on" aria-current="page">Overview</button>
     <button data-tab="analysis">Analysis</button>
     <button data-tab="router">Router</button>
     <button data-tab="topology">Topology</button>
