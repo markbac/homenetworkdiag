@@ -117,12 +117,17 @@ def test_normals_stored_and_learned_by_engine(tmp_home):
     c = db.conn()
     c.executemany("INSERT INTO daily_device_summary(day, mac, disconnects) VALUES (?, ?, ?)",
                   [(_day(n), "02:00:00:00:00:01", 3) for n in range(1, 9)])
+    mac = "02:00:00:00:00:01"
+    midnight = _time.mktime(_time.strptime(_day(0), "%Y-%m-%d"))
+    c.executemany("INSERT INTO station_samples(ts, unit, mac, band, rssi, tx_rate) VALUES (?, 'u', ?, '2.4', -60, ?)",
+                  [(midnight - 60 * n, mac, 5.4) for n in range(1, 1101)] + [(midnight + 60 * n, mac, 0.6) for n in range(5)])
     c.commit()
     stub = types.SimpleNamespace(_lock=threading.Lock())
     learned = Engine.learn_normals(stub, NOW)
     assert learned["02:00:00:00:00:01"]["ready"] is True
     stored = db.device_normals_get()["02:00:00:00:00:01"]
     assert stored["disc_median"] == 3 and stored["updated"] == NOW
+    assert stored["rates"]["2.4"] == {"median": 5.4, "rssi": -60, "spells": 0, "slow_share": 0.0}   # today left out
 
 
 def test_patch_normal_only_counts_days_with_join_data():

@@ -124,9 +124,9 @@ function hideLabel(i) {
   return i.hidden ? "Show this again" : `Hide this issue for ${who}`;
 }
 
-function renderIssue(i, open = false) {
+function renderIssue(i, open = false, key = "") {
   const when = i.from ? `<span class="muted small">${esc(fmtTime(i.from))}${i.to && i.to !== i.from ? " – " + esc(fmtTime(i.to)) : ""}</span>` : "";
-  return `<details class="issue ${esc(i.severity)}${i.hidden ? " hidden-issue" : ""}" ${open ? "open" : ""}>
+  return `<details class="issue ${esc(i.severity)}${i.hidden ? " hidden-issue" : ""}" data-key="${esc(key)}" ${open ? "open" : ""}>
     <summary><span class="sev ${esc(i.severity)}">${esc(SEV[i.severity] || i.severity)}</span> <b>${macLinks(i.title)}</b> ${when}${i.times && i.times.length > 1 ? ` <span class="pill">×${i.times.length}</span>` : ""}${i.status === "new" ? ' <span class="pill new">new</span>' : ""}${i.hidden ? ' <span class="pill">hidden</span>' : ""}</summary>
     <div class="issue-body">
       <p><span class="lbl">Seen</span> ${macLinks(i.evidence)} ${subjectLink(i) ? "· " + subjectLink(i) : ""}</p>
@@ -163,6 +163,22 @@ document.addEventListener("click", async (e) => {
   else if (tab === "settings" && currentSection === "hidden") loadSettings("hidden");
 });
 
+// ---------------------------------------------------------------- insights
+// One problem, what to do about it, and the issues it was worked out from.
+function renderInsight(x, issues, open = false) {
+  const behind = groupIssues(x.issues.map((n) => issues[n]));
+  if (behind.length === 1) return renderIssue(behind[0], open, x.key);
+  const when = x.active ? '<span class="pill new">now</span>' : x.to ? `<span class="muted small">last seen ${esc(fmtTime(x.to))}</span>` : "";
+  return `<details class="issue ${esc(x.severity)}" data-key="${esc(x.key)}" ${open ? "open" : ""}>
+    <summary><span class="sev ${esc(x.severity)}">${esc(SEV[x.severity])}</span> <b>${macLinks(x.title)}</b> ${when}${x.devices > 1 ? ` <span class="pill">${esc(x.devices)} devices</span>` : ""}</summary>
+    <div class="issue-body">
+      <p><span class="lbl">Why</span> ${esc(x.why)}</p>
+      ${x.action ? `<p><span class="lbl">Do this</span> ${esc(x.action)}</p>` : ""}
+      <p><span class="lbl">Based on</span> these ${behind.length} issues:</p>
+      ${behind.map((i) => renderIssue(i)).join("")}
+    </div></details>`;
+}
+
 // ---------------------------------------------------------------- overview
 async function loadOverview() {
   if (!$("#top-issues").innerHTML) $("#top-issues").innerHTML = loadingHtml();
@@ -177,8 +193,8 @@ async function loadOverview() {
   const c = n.issue_counts;
   $("#net-counts").innerHTML = ["high", "medium", "low", "info"].map((k) => `<span class="sev ${k}">${c[k]} ${SEV[k].toLowerCase()}</span>`).join(" ")
     + ` <span class="muted small">${esc(n.devices_poor)} of ${esc(n.devices_seen)} Wi-Fi devices in poor shape${n.hidden ? ` · ${esc(n.hidden)} hidden by you` : ""}</span>`;
-  const top = groupIssues(a.issues.filter((i) => !i.hidden && (i.severity === "high" || i.severity === "medium"))).slice(0, 6);
-  $("#top-issues").innerHTML = top.length ? top.map((i) => renderIssue(i)).join("") : '<p class="muted">Nothing needs attention right now.</p>';
+  const top = a.insights.slice(0, 5), open = new Set([...document.querySelectorAll("#top-issues > details[open]")].map((d) => d.dataset.key));
+  $("#top-issues").innerHTML = top.length ? top.map((x) => renderInsight(x, a.issues, open.has(x.key))).join("") : '<p class="muted">Nothing needs attention right now.</p>';
 
   $("#units-table").innerHTML = "<tr><th>Unit</th><th>Model</th><th>IP</th><th>Chip</th><th>Health</th><th>Status</th></tr>" +
     units.map((u) => { const h = a.units[u.mac] || {};

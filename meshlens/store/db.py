@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 SCHEMA_VERSION = 1
 
@@ -680,6 +680,14 @@ def station_samples_thin(since: float, step: int = 600) -> list[dict[str, Any]]:
     return _rows(conn().execute(
         "SELECT ts, mac, unit, band, rssi FROM station_samples WHERE ts >= ? AND (CAST(ts AS INTEGER) % ?) < 70",
         (since, step)))
+
+
+def link_rates_since(since: float, until: float) -> Iterator[dict[str, Any]]:
+    """Every reading with a link speed, by device then time. Yields rows: a week is too many to hold in memory."""
+    for r in conn().execute(
+            """SELECT ts, mac, unit, band, rssi, tx_rate FROM station_samples
+               WHERE ts >= ? AND ts < ? AND tx_rate > 0 ORDER BY mac, ts""", (since, until)):
+        yield dict(r)
 
 
 def daily_summary(since_day: str, mac: str | None = None) -> list[dict[str, Any]]:

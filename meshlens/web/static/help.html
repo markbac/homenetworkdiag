@@ -25,6 +25,11 @@
   <dt>Network</dt><dd>40% from the average unit score and 60% from the average device score, minus 5 for each high-severity issue (25 at most).</dd>
 </dl>
 
+<h2 id="insights">Needs attention: one entry per problem</h2>
+<p>One fault often raises several issues: a mesh unit with a weak link shows lost pings, devices dropping together and poor joins. The Overview groups these
+  into one entry with the likely cause and the first thing to try, and lists the issues behind it. The worst come first, then those happening now, then
+  those affecting the most devices. It shows five; the Analysis tab still lists every issue.</p>
+
 <h2 id="issues">Issues: what they mean</h2>
 <p id="hide-issues"><b>Hiding an issue.</b> Every issue has a "Hide this issue" link. It hides that kind of issue for that one
   device, unit or network item (for example "keeps disconnecting" for one smart plug), and only that. Hidden issues are left out of
@@ -94,6 +99,16 @@
 <h3 id="issue-slow_link">Slow link</h3>
 <p>The <i>link rate</i> is the speed the radio negotiated, not your internet speed. It drops with a weak signal or an old Wi-Fi standard. Idle phones
   and tablets also report low rates to save power, so check again while the device is in use.</p>
+
+<h3 id="issue-speed_drop">Far slower than usual</h3>
+<p>MeshLens learns each device's usual link speed from the last 7 days. This is raised when a device that stays put, or one you watch, spends
+  5 minutes or more at a quarter of that or less, and rarely does so. Idle devices also slow down to save power, so it only matters if you noticed a
+  problem at the time.</p>
+
+<h3 id="issue-interference_24">2.4 GHz interference</h3>
+<p>Two or more devices on the same unit slowed to a quarter of their usual speed or less within 2 minutes of each other, with their signal unchanged.
+  Something else was probably transmitting on 2.4 GHz: a microwave oven, baby monitor, cordless phone or a neighbour's Wi-Fi. MeshLens can't tell which, so
+  think about what was switched on at that time. Moving the unit or the devices away from it, another channel (1, 6 or 11), or a cable all help.</p>
 
 <h3 id="issue-radio_errors">Radio errors (failed transmissions)</h3>
 <p>Each radio counts frames it had to resend and frames that arrived corrupted. These are counted since the unit last restarted. Above about 10% means

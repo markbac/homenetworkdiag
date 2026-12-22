@@ -32,6 +32,17 @@ def node_ping_targets(units: list[dict[str, Any]], polled: set[str]) -> list[dic
             for u in units if u.get("role") == "node" and u.get("ip") and (u.get("reachable") or u["mac"] in polled)]
 
 
+def _usual_rates(now: float, cached: tuple[Any, dict[str, Any]] | None) -> tuple[Any, dict[str, Any]]:
+    """(day, usual link speeds from the whole days before it); worked out once a day, as it reads every sample (D-44)."""
+    import datetime as dt
+    from . import linkspeed
+    today = dt.date.fromtimestamp(now)
+    if cached and cached[0] == today:
+        return cached
+    start = time.mktime((today - dt.timedelta(days=linkspeed.WINDOW_DAYS)).timetuple())
+    return today, linkspeed.learn_rates(db.link_rates_since(start, time.mktime(today.timetuple())))
+
+
 class Engine:
     def __init__(self, cfg: config_mod.Config):
         self.cfg = cfg
@@ -432,6 +443,11 @@ class Engine:
         day0 = (dt.date.fromtimestamp(now) - dt.timedelta(days=normals.WINDOW_DAYS + 1)).isoformat()
         first_join = min((e["ts"] for e in joins), default=now)
         learned = normals.learn(db.daily_summary(day0), samples, patches, now, pairs, events_from=first_join)
+        self._rates = _usual_rates(now, getattr(self, "_rates", None))
+        for mac, rates in self._rates[1].items():
+            mac = pairs.get(mac, mac)
+            if mac in learned:
+                learned[mac].setdefault("rates", rates)
         db.device_normals_put(learned, now)
         with self._lock:
             self._pairs = pairs

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **One entry per problem on the Overview**: issues with the same cause are grouped, with the likely cause, what to do first and the
+  issues behind it. The five that matter most are shown; the Analysis tab still lists everything.
+- **2.4 GHz interference**: noticed when two or more devices on one unit fall to a quarter of their usual speed at the same time with
+  their signal unchanged.
+- **Far slower than usual**: noticed for devices that stay put and devices you watch. Usual speeds are learned from the last 7 days.
 - **Channel plan without a survey**: when nothing has been heard (e.g. MeshLens on a server without Wi-Fi) it says so instead of
   naming channel 1 as the quietest, and raises no 2.4 GHz channel issue. Radar advice for 5 GHz still works.
 - **False "Protected management frames differ" issue**: the setting is no longer compared where it belongs to the hidden network
