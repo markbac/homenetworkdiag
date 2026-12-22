@@ -413,6 +413,34 @@ class Engine:
                           lambda k, r, dc, rssi: analysis.device_score(k, r, dc, rssi))
             db.rollup_traffic_day(d.isoformat(), start, end)
 
+    def learn_normals(self, now: float | None = None) -> dict[str, dict[str, Any]]:
+        """Learn each device's normal from the last 28 days and store it (D-40). Runs hourly."""
+        import datetime as dt
+        from . import episodes, normals
+        now = now or time.time()
+        since = now - normals.WINDOW_DAYS * 86400 - 86400
+        samples = db.station_samples_thin(since)
+        counts: dict[str, int] = {}
+        for s in samples:
+            counts[s["mac"]] = counts.get(s["mac"], 0) + 1
+        pairs = normals.address_pairs(db.devices(), counts)
+        joins = normals.canonicalise(db.events(since, kinds=["connect"], limit=500000), pairs)
+        patches = {m: [p["from"] for p in ps] for m, ps in episodes.rough_patches(joins).items()}
+        day0 = (dt.date.fromtimestamp(now) - dt.timedelta(days=normals.WINDOW_DAYS + 1)).isoformat()
+        learned = normals.learn(db.daily_summary(day0), samples, patches, now, pairs)
+        db.device_normals_put(learned, now)
+        with self._lock:
+            self._pairs = pairs
+        return learned
+
+    def pairs(self) -> dict[str, str]:
+        """Paired addresses (alias -> canonical), from the last learn."""
+        p = getattr(self, "_pairs", None)
+        if p is None:
+            from . import normals
+            p = self._pairs = normals.address_pairs(db.devices())
+        return p
+
     def router_password(self) -> str | None:
         r = self.cfg.router
         return secrets.get_secret("asus", secrets.router_ident(r.username, r.host, r.port))
@@ -501,6 +529,10 @@ class Engine:
                         self.rollup()
                     except Exception:
                         log.exception("daily rollup failed")
+                    try:
+                        self.learn_normals()
+                    except Exception:
+                        log.exception("learning device normals failed")
                     db.prune(self.cfg.retention.raw_days, self.cfg.retention.summary_days)
                     jsonl.prune(self.root, self.cfg.retention.raw_days)
                     last_prune = time.time()

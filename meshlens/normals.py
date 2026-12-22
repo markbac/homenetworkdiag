@@ -82,6 +82,77 @@ def address_pairs(devices: Iterable[dict[str, Any]], samples: dict[str, int] | N
     return out
 
 
+def _pct(xs: list[float], p: float) -> float:
+    """Nearest-rank percentile."""
+    import math
+    s = sorted(xs)
+    return s[max(0, math.ceil(p * len(s)) - 1)] if s else 0
+
+
+def learn(daily: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]], patches: dict[str, list[float]],
+          now: float | None = None, pairs: dict[str, str] | None = None) -> dict[str, dict[str, Any]]:
+    """Each device's normal from the last ``WINDOW_DAYS`` whole days (today left out).
+
+    ``daily``: daily_device_summary rows; ``samples``: thinned station samples (ts, mac, unit, band, rssi);
+    ``patches``: rough-patch start times per device. Returns per mac: ``days``, ``ready``, ``disc_median``,
+    ``disc_p90``, ``patch_median``, ``patch_p90``, ``units`` and ``bands`` (share of readings), ``rssi_median``,
+    ``hours`` (share of days online in each local hour), ``patch_hours`` (rough patches per local hour)."""
+    import datetime as dt
+    now = now or time.time()
+    pairs = pairs or {}
+    today = dt.date.fromtimestamp(now)
+    first = (today - dt.timedelta(days=WINDOW_DAYS)).isoformat()
+    start_ts = time.mktime((today - dt.timedelta(days=WINDOW_DAYS)).timetuple())
+    end_ts = time.mktime(today.timetuple())
+    disc: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for r in daily:
+        if not first <= r["day"] < today.isoformat():
+            continue
+        mac = pairs.get(r["mac"], r["mac"])
+        disc[mac][r["day"]] += r.get("disconnects") or 0
+    per_patch: dict[str, Counter] = defaultdict(Counter)
+    patch_hours: dict[str, list[int]] = defaultdict(lambda: [0] * 24)
+    for mac, starts in patches.items():
+        mac = pairs.get(mac, mac)
+        for t in starts:
+            if start_ts <= t < end_ts:
+                per_patch[mac][dt.date.fromtimestamp(t).isoformat()] += 1
+                patch_hours[mac][time.localtime(t).tm_hour] += 1
+    units: dict[str, Counter] = defaultdict(Counter)
+    bands: dict[str, Counter] = defaultdict(Counter)
+    rssi: dict[str, list[int]] = defaultdict(list)
+    online: dict[str, set[tuple[str, int]]] = defaultdict(set)
+    for s in samples:
+        if not start_ts <= s["ts"] < end_ts:
+            continue
+        mac = pairs.get(s["mac"], s["mac"])
+        if s.get("unit"):
+            units[mac][s["unit"]] += 1
+        if s.get("band"):
+            bands[mac][str(s["band"])] += 1
+        if s.get("rssi") is not None:
+            rssi[mac].append(s["rssi"])
+        lt = time.localtime(s["ts"])
+        online[mac].add((time.strftime("%Y-%m-%d", lt), lt.tm_hour))
+    out: dict[str, dict[str, Any]] = {}
+    for mac in set(disc) | set(units):
+        days = sorted(disc.get(mac, {}))
+        d_counts = [disc[mac][d] for d in days]
+        p_counts = [per_patch[mac].get(d, 0) for d in days]
+        n_days = max(1, len({d for d, _h in online.get(mac, ())}))
+        hours = [0.0] * 24
+        for _d, h in online.get(mac, ()):
+            hours[h] += 1
+        share = lambda c: {k: round(v / sum(c.values()), 3) for k, v in c.most_common()} if c else {}   # noqa: E731
+        out[mac] = {"days": len(days), "ready": len(days) >= READY_DAYS,
+                    "disc_median": statistics.median(d_counts) if d_counts else 0, "disc_p90": _pct(d_counts, 0.9),
+                    "patch_median": statistics.median(p_counts) if p_counts else 0, "patch_p90": _pct(p_counts, 0.9),
+                    "units": share(units.get(mac)), "bands": share(bands.get(mac)),
+                    "rssi_median": statistics.median(rssi[mac]) if rssi.get(mac) else None,
+                    "hours": [round(h / n_days, 2) for h in hours], "patch_hours": patch_hours.get(mac, [0] * 24)}
+    return out
+
+
 def canonicalise(rows: Iterable[dict[str, Any]], pairs: dict[str, str]) -> list[dict[str, Any]]:
     """Copies of ``rows`` with paired addresses rewritten to the canonical one."""
     if not pairs:

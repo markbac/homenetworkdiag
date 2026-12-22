@@ -211,6 +211,10 @@ CREATE TABLE IF NOT EXISTS daily_device_summary (
   avg_rssi REAL, avg_tx_rate REAL, samples INTEGER, score INTEGER,
   PRIMARY KEY (day, mac)
 );
+
+CREATE TABLE IF NOT EXISTS device_normals (
+  mac TEXT PRIMARY KEY, updated REAL, data TEXT
+);
 """
 
 _local = threading.local()
@@ -600,6 +604,29 @@ def daily_traffic(since_day: str, mac: str | None = None) -> list[dict[str, Any]
         q += " AND mac = ?"
         args.append(mac.lower())
     return _rows(conn().execute(q + " ORDER BY day", args))
+
+
+def device_normals_get() -> dict[str, dict[str, Any]]:
+    """Learned normals per device (D-40), as stored by the hourly learn."""
+    return {r["mac"]: {**json.loads(r["data"] or "{}"), "updated": r["updated"]}
+            for r in conn().execute("SELECT mac, updated, data FROM device_normals")}
+
+
+def device_normals_put(normals: dict[str, dict[str, Any]], now: float) -> None:
+    """Replace all stored normals."""
+    with _write_lock:
+        c = conn()
+        c.execute("DELETE FROM device_normals")
+        c.executemany("INSERT INTO device_normals(mac, updated, data) VALUES (?, ?, ?)",
+                      [(m, now, json.dumps(n)) for m, n in normals.items()])
+        c.commit()
+
+
+def station_samples_thin(since: float, step: int = 600) -> list[dict[str, Any]]:
+    """About one station reading per device per ``step`` seconds (polls are ~1 minute apart), for learning."""
+    return _rows(conn().execute(
+        "SELECT ts, mac, unit, band, rssi FROM station_samples WHERE ts >= ? AND (CAST(ts AS INTEGER) % ?) < 70",
+        (since, step)))
 
 
 def daily_summary(since_day: str, mac: str | None = None) -> list[dict[str, Any]]:
