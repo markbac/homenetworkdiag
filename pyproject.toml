@@ -34,7 +34,7 @@ version = {attr = "meshlens.__version__"}
 include = ["meshlens*"]
 
 [tool.setuptools.package-data]
-meshlens = ["web/static/*"]
+meshlens = ["web/static/*", "web/static/nt/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

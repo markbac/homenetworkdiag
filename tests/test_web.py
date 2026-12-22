@@ -200,3 +200,15 @@ def test_report_page_is_served_and_needs_login_for_data(tmp_home):
             assert (await c.get("/static/report.js")).status == 200
             assert (await c.get("/api/analysis")).status == 401        # the page itself holds no data
     run(scenario())
+
+
+def test_ui_kit_is_served_and_about_shows_the_version(tmp_home):
+    from meshlens import __version__
+
+    async def scenario():
+        async with TestClient(TestServer(build_app(FakeEngine(), Auth(tmp_home / "web_auth.json")))) as c:
+            for path in ("/static/nt/nt.css", "/static/nt/nt.js"):
+                assert (await c.get(path)).status == 200
+            html = await (await c.get("/")).text()
+            assert f'<meta name="nt-app-version" content="{__version__}">' in html and "/static/nt/nt.js" in html
+    run(scenario())
