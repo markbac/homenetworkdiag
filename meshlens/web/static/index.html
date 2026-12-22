@@ -6,6 +6,8 @@
 <title>MeshLens</title>
 <meta name="description" content="Why the home Wi-Fi is slow, glitchy or laggy, and what to change.">
 <meta name="nt-app-version" content="">
+<meta name="nt-app-date" content="">
+<meta name="nt-app-help" content="#help-tab">
 <meta name="theme-color" content="#2463eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MeshLens">
@@ -43,9 +45,18 @@
     <button data-tab="devices">Devices</button>
     <button data-tab="events">Wi-Fi events</button>
     <button data-tab="settings">Settings</button>
-    <button data-tab="help">Help</button>
+    <button data-tab="help" id="help-tab">Help</button>
   </nav>
 </header>
+
+<template id="nt-about-more">
+  <ul>
+    <li>Combines three views of the network: this PC's, the ASUS AiMesh router's and the ESP32 radio probes'.</li>
+    <li>Readings and settings are kept on the PC MeshLens runs on.</li>
+    <li>The router is only read, never changed.</li>
+    <li>Help: the Help tab, and the ? beside each card.</li>
+  </ul>
+</template>
 
 <main>
   <div id="update-banner" class="card update-banner" hidden></div>

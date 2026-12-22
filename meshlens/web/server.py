@@ -16,7 +16,7 @@ from typing import Any
 
 from aiohttp import web
 
-from .. import __version__
+from .. import __released__, __version__
 from .. import config as config_mod
 from .. import integrations, journeys, secrets
 from ..engine import Engine
@@ -109,12 +109,14 @@ def build_app(engine: Engine, auth: Auth) -> web.Application:
 
 
 VERSION_META = '<meta name="nt-app-version" content="">'
+DATE_META = '<meta name="nt-app-date" content="">'
 
 
 async def index(request: web.Request) -> web.Response:
     """The dashboard page, with the version written in for the About box (Neutralino mark in the header)."""
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     html = html.replace(VERSION_META, VERSION_META.replace('""', f'"{__version__}"'))
+    html = html.replace(DATE_META, DATE_META.replace('""', f'"{__released__}"'))
     return web.Response(text=html, content_type="text/html")
 
 
