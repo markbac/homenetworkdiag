@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Phone messages through Home Assistant** (Settings → Phone messages, all off by default): a daily summary from 08:07 with the health
+  score and top three problems, and alerts when a mesh unit or a device you watch stops answering, or a watched device is far slower
+  than usual. No alerts from 22:00 to 07:30.
+- **Home Assistant events** (optional) for channel changes, many devices dropping at once, and high-severity issues starting or clearing.
 - **One entry per problem on the Overview**: issues with the same cause are grouped, with the likely cause, what to do first and the
   issues behind it. The five that matter most are shown; the Analysis tab still lists everything.
 - **2.4 GHz interference**: noticed when two or more devices on one unit fall to a quarter of their usual speed at the same time with

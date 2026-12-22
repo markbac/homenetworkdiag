@@ -644,8 +644,22 @@
 <p>On the Report page, choose <i>weekly report</i> (or follow <i>This week's report</i> on the Overview). It compares the last 7 days with the 7 before:
   the network's health, devices doing worse than their own normal, minutes when a mesh unit's link was in trouble, when rough patches happen by hour,
   and issues that started or cleared. Optionally MeshLens sends the headline to your phone every Monday from 08:07 through Home Assistant: under
-  Settings → Weekly report, give a notify service such as <code>notify.mobile_app_pixel_10_pro</code> (Home Assistant's address and token must be set
+  Settings → Phone messages, give a notify service such as <code>notify.mobile_app_pixel_10_pro</code> (Home Assistant's address and token must be set
   under Settings → Home Assistant). It is off until you do.</p>
+
+<h2 id="messages">Phone messages and Home Assistant events</h2>
+<p>MeshLens can send messages to your phone through Home Assistant's app. Set the address and token under Settings → Home Assistant, then name a notify
+  service under Settings → Phone messages. Everything is off until you do.</p>
+<ul>
+  <li><b>Daily summary</b>, from 08:07: the health score and the three problems that matter most. Switch it on during the day and the first one comes within a
+    minute or two.</li>
+  <li><b>Urgent alerts</b>: a mesh unit or a device you watch hasn't answered for 5 minutes, or a device you watch has been at a quarter of its usual speed or
+    less for 5 minutes. You get one message per problem until it clears, and at most one speed message per device a day. Nothing is sent from 22:00 to 07:30;
+    what is still wrong at 07:30 is sent then. Alerts need the latency monitor, with mesh units and watched devices included.</li>
+  <li><b>Events</b> for your own automations: <code>meshlens_channel_change</code>, <code>meshlens_mass_drop</code> (many devices dropped at once),
+    <code>meshlens_issue_opened</code> and <code>meshlens_issue_cleared</code> (high severity only). MeshLens looks every 5 minutes.</li>
+</ul>
+<p>If a message can't be sent, MeshLens notes it in its log and tries again after 5 minutes.</p>
 
 <h2 id="enrichment">Your notes</h2>
 <p>A name, owner, room, type and tags that you set. Your values always win over what MeshLens detects and are never overwritten.</p>
@@ -669,7 +683,8 @@
   Settings → API. <i>Test connection</i> logs in, reads today's query count and logs out.</p>
 
 <h2 id="set-homeassistant">Settings: Home Assistant</h2>
-<p>In Home Assistant, open your profile → Security → Long-lived access tokens → Create token. A user that is not an administrator is enough.</p>
+<p>In Home Assistant, open your profile → Security → Long-lived access tokens → Create token. A user that is not an administrator is enough for phone
+  messages; sending events needs an administrator's token. Choose what to send under Settings → Phone messages.</p>
 
 <h2 id="set-unifi">Settings: UniFi</h2>
 <p>Use a <b>local</b> admin with the <b>View Only</b> role and no two-factor login. In the UniFi Network app go to Settings → Admins &amp; Users and

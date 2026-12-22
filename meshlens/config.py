@@ -217,9 +217,12 @@ class AnalysisConfig:
 
 @dataclass
 class ReportsConfig:
-    """Weekly report (D-42). The phone message is off unless a Home Assistant notify service is named."""
+    """Reports and messages through Home Assistant (D-42, D-45). Each is off unless its notify service is named."""
 
     weekly_notify: str = ""         # e.g. notify.mobile_app_pixel_10_pro; uses the Home Assistant URL and token
+    daily_notify: str = ""          # summary every morning
+    alert_notify: str = ""          # a unit or watched device is down, or a watched device is far slower than usual
+    ha_events: bool = False         # meshlens_* events on the Home Assistant event bus
     link: str = ""                  # address to open from the message, e.g. http://meshlens.1lg.uk/report?week=1
 
 
@@ -326,11 +329,14 @@ def validate(cfg: Config) -> list[str]:
         errs.append("speed test length must be 3-60 seconds")
     if cfg.monitor.speedtest_server and not cfg.monitor.speedtest_server.startswith("https://"):
         errs.append("speed test server must start with https://")
-    wn = cfg.reports.weekly_notify.strip()
-    if wn and not (wn.startswith("notify.") and len(wn) > 7):
-        errs.append("weekly message: give a Home Assistant notify service, e.g. notify.mobile_app_pixel_10_pro")
-    if wn and not cfg.homeassistant.url:
-        errs.append("weekly message: set the Home Assistant address and token first")
+    for what, service in (("weekly message", cfg.reports.weekly_notify), ("daily summary", cfg.reports.daily_notify),
+                          ("alerts", cfg.reports.alert_notify)):
+        if service.strip() and not re.fullmatch(r"notify\.\w+", service.strip()):
+            errs.append(f"{what}: give a Home Assistant notify service, e.g. notify.mobile_app_pixel_10_pro")
+        if service.strip() and not cfg.homeassistant.url:
+            errs.append(f"{what}: set the Home Assistant address and token first")
+    if cfg.reports.ha_events and not cfg.homeassistant.url:
+        errs.append("events: set the Home Assistant address and token first")
     for d in cfg.devices:
         # A named device with no address yet is kept but not polled (switches.py skips it).
         if not d.host and not d.name:
