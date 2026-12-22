@@ -5,7 +5,7 @@
 /** Help anchors with exact steps, per rule. */
 const HOWTO = {
   radar_dfs: ["howto-fixed-channel"], dfs_channel: ["howto-fixed-channel"], channel_plan: ["howto-fixed-channel", "howto-24-channel"],
-  channel_hopping: ["howto-fixed-channel"], channel_busy: ["howto-24-channel"], crowded_channel: ["howto-24-channel"],
+  interference_24: ["howto-24-channel"], channel_hopping: ["howto-fixed-channel"], channel_busy: ["howto-24-channel"], crowded_channel: ["howto-24-channel"],
   stuck_on_24: ["howto-smart-connect", "howto-bind"], outdoor_wander: ["howto-bind"], sticky_client: ["howto-bind"],
   pmf_mismatch: ["howto-pmf"], pmf_mismatch_air: ["howto-pmf"], join_failures: ["howto-pmf", "howto-bind"],
   firmware_mismatch: ["howto-firmware"], firmware_update: ["howto-firmware"], unit_unreachable: ["howto-firmware"],
@@ -36,6 +36,7 @@ const VERIFY = {
   flapping: "Disconnects for the device fall below 6 an hour.",
   bufferbloat: "The next speed tests (Tests tab) grade A or B.",
   speed_low: "The next few speed tests reach at least 60% of your plan.",
+  interference_24: "Switch the suspected appliance on again for 10 minutes: this issue doesn't come back.",
   mass_drop: "No more mass drops from the unit over a day.",
   watch_suggest: "The Setup checklist shows 'Key devices watched' ticked.",
 };

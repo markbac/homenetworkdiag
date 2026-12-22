@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import statistics
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any, Iterable
 
 from .config import AnalysisConfig
@@ -407,7 +407,7 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                 "(counted since the unit last restarted).",
                 "Frames that fail or arrive corrupted must be resent. Usually interference from neighbouring "
                 "networks or other equipment, or devices at the edge of coverage pulling the radio down.",
-                fixes, worst=worst))
+                fixes, worst=worst, band=band))
         temp = r.get("temperature")
         if temp is not None and temp >= cfg.radio_temp_warn:
             issues.append(_issue(
@@ -499,7 +499,7 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                     ["Check the unit's uptime and backhaul in the ASUS app around that time.",
                      "If it repeats, update the mesh firmware and check the unit's power supply.",
                      "A wired (Ethernet) backhaul removes the wireless backhaul as a cause."],
-                    start, evs[k]["ts"], count=len(macs)))
+                    start, evs[k]["ts"], count=len(macs), devices=sorted(macs)))
 
     # Failed joins: the Qualcomm driver logs "assoc failed with status N" without the device's address, but the
     # same device's leave/disconnect line is logged in the same second on the same unit, so pair them by time.
@@ -574,6 +574,42 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                 "Devices share airtime; many slow 2.4 GHz devices (smart plugs, cameras) leave less for the rest.",
                 ["Move devices that support 5 GHz off 2.4 GHz.", "Spread smart-home devices over units, or use a "
                  "separate IoT network on 2.4 GHz only."]))
+
+    # ------------------------------------------------ link speed against each device's usual (D-44)
+    from . import linkspeed
+    slow = linkspeed.slow_spells(samples, {m: n["rates"] for m, n in normals.items() if n.get("rates")})
+    together = linkspeed.interference(slow)
+    for g in together:
+        who = [f"{n} × {name}" if n > 1 else name for name, n in Counter(dname(s["mac"]) for s in g["spells"]).items()]
+        names = " and ".join(filter(None, [", ".join(who[:-1]), who[-1]]))
+        issues.append(_issue(
+            "interference_24", "medium", "unit", g["unit"], f"2.4 GHz interference slowed {names}",
+            f"{_hm(g['from'])} to {_hm(g['to'])[-5:]} on {uname(g['unit'])}, with normal signal: "
+            + "; ".join(f"{dname(s['mac'])} at {s['rate']:g} of {s['usual']:g} Mbit/s" for s in g["spells"]) + ".",
+            "Devices on the same radio slowed down together while their signal stayed the same. That is usually something "
+            "else transmitting on 2.4 GHz, such as a microwave oven, a baby monitor or a neighbour's Wi-Fi.",
+            ["Note what was switched on at that time. If it matches an appliance, move the devices or the unit away from it.",
+             "Try a 2.4 GHz channel further from the interference (1, 6 or 11 at 20 MHz), then compare.",
+             "For speakers and other fixed devices, a cable avoids the problem."],
+            g["from"], g["to"], band="2.4", devices=sorted(s["mac"] for s in g["spells"])))
+    grouped = {(s["mac"], s["from"]) for g in together for s in g["spells"]}
+    for s in slow:
+        mac = s["mac"]
+        if ((mac, s["from"]) in grouped or s["prior"] > 1
+                or not (kind_of.get(mac) == "fixed" or (devs.get(mac) or {}).get("watched"))):
+            continue
+        weaker = s["signal_change"] is not None and s["signal_change"] < linkspeed.SIGNAL_DROP_DB
+        issues.append(_issue(
+            "speed_drop", "low", "device", mac, f"{dname(mac)} was far slower than usual",
+            f"{s['rate']:g} Mbit/s instead of its usual {s['usual']:g} on {s['band']} GHz via {uname(s['unit'])}, "
+            f"{_hm(s['from'])} to {_hm(s['to'])[-5:]}"
+            + (f", with a signal {-s['signal_change']:.0f} dB weaker than usual." if weaker else "."),
+            "The signal was weaker too, so it had moved, joined a unit further away, or something was in the way."
+            if weaker else "The signal had not dropped. It was either idle and saving power, or something was interfering.",
+            ["If you noticed a problem at that time, check which unit it was on and whether something was in the way."
+             if weaker else "Ignore it if the device was idle. If you noticed a problem at that time, look for something "
+             "nearby that was switched on."],
+            s["from"], s["to"]))
 
     # ------------------------------------------------ episodes (rough patches, leftovers, struggling units, 6 GHz edge)
     from . import episodes
@@ -732,6 +768,8 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
     for i in issues:
         i["hidden"] = (i["rule"], str(i.get("subject"))) in hide
     live = [i for i in issues if not i["hidden"]]
+    from .insights import build
+    insights = build(issues, units, now)
 
     # ------------------------------------------------ health
     dev_health = {mac: {"score": scores[mac], "label": _label(scores[mac]), **facts[mac]} for mac in facts}
@@ -780,24 +818,25 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
     return {
         "generated": now,
         "issues": issues,
+        "insights": insights,
         "devices": dev_health,
         "units": unit_health,
         "network": {"score": net, "label": _label(net), "issue_counts": counts,
                     "devices_poor": sum(1 for s in d_scores if s < 60), "devices_seen": len(d_scores),
                     "hidden": len(issues) - len(live),
-                    "summary": _summary(net, counts, live)},
+                    "summary": _summary(net, insights)},
     }
 
 
-def _summary(score: int | None, counts: dict[str, int], issues: list[dict[str, Any]]) -> str:
+def _summary(score: int | None, insights: list[dict[str, Any]]) -> str:
     if score is None:
         return "Not enough data yet: MeshLens needs a few router polls before it can judge the network."
     head = f"Network health {score}/100 ({_label(score)})."
-    act = counts["high"] + counts["medium"]
+    act = [i for i in insights if i["severity"] in ("high", "medium")]
     if not act:
         return head + " Nothing needs attention."
-    top = [i["title"] for i in issues if i["severity"] in ("high", "medium")][:3]
-    return head + f" {act} problem{'s' if act != 1 else ''} need attention, starting with: " + "; ".join(top) + "."
+    return head + (f" {len(act)} problem{'s need' if len(act) != 1 else ' needs'} attention, starting with: "
+                   + "; ".join(i["title"] for i in act[:3]) + ".")
 
 
 def compare_periods(rows: list[dict[str, Any]], days: int, today: str) -> dict[str, Any]:

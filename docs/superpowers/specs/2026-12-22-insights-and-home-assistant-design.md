@@ -27,11 +27,17 @@ behind interference; changing router settings; removing any existing issue rule.
 
 ## PR 1: insights
 
-- **Normal speed.** The learned normals gain the usual link speed per band. A slow spell is at least 5 minutes at or below
-  a quarter of it, for a device that normally holds a steady speed. Idle devices drop their rate to save power, so a device
-  whose normal range already reaches that low is never judged.
-- **Interference.** Two or more devices on one unit's 2.4 GHz radio slow in overlapping spells, with signal within 6 dB of
-  their normal: one finding with the start, end and devices. A spell with a weaker signal is a range problem instead.
+- **Normal speed.** Learned per device and band from the last 7 whole days. A slow spell is at least 5 minutes at or below a
+  quarter of the usual speed, allowing one better reading in between.
+- **Interference.** Two or more devices on one unit's 2.4 GHz radio start a slow spell within 2 minutes of each other, with
+  signal no more than 6 dB below their usual. Devices that spend over 5% of readings in slow spells are left out.
+- **One device alone.** Raised as low, only for devices that stay put or are watched, and only if it had at most one such
+  spell in the 7 days before.
+
+  *Changed after trying it on 8 days of recorded data.* The first idea (skip any device that is ever that slow) judged 8 to 32
+  of 72 devices and missed the event this was designed for. Slowing together is the reliable sign: the rule above gave three
+  results in 8 days, two of them that event seen on two units. Link speed also falls when a device is idle, so a lone slow
+  spell is weak evidence.
 - **Grouping.** A new pure module turns issues into insights: unit link trouble, interference, crowded or failing radio,
   and so on. Issues no rule claims stay single. Each insight lists the issues behind it.
 - **Ranking.** Severity, then whether it is happening now, then devices affected. Info issues never become insights.
