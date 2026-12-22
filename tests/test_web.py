@@ -211,4 +211,6 @@ def test_ui_kit_is_served_and_about_shows_the_version(tmp_home):
                 assert (await c.get(path)).status == 200
             html = await (await c.get("/")).text()
             assert f'<meta name="nt-app-version" content="{__version__}">' in html and "/static/nt/nt.js" in html
+            # The kit's page layout: header lined up with the page, tabs behind a menu button on phones.
+            assert '<body class="nt-shell-page">' in html and 'class="app-head nt-top"' in html and 'class="nt-nav"' in html
     run(scenario())

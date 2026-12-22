@@ -7,6 +7,8 @@
   mark top right, which shows the version. Seafoam colours; tabs and the settings menu are bold with the open one filled in.
   Charts redraw in the new colours when you switch. On a phone the Report and Phone buttons are left out of the header.
   The printable report keeps its own light look.
+- **Page layout** (UI kit 1.2.0): the header lines up with the page in the kit's centred column, and on a phone the tabs
+  are behind a ☰ button instead of scrolling sideways.
 - **No password at home** (optional): untick Settings → Web interface → *Ask for the password at home too* and the dashboard
   opens without a login from your own subnets, and still asks from anywhere else. Visitors through a tunnel or reverse proxy
   reach MeshLens from a home address, so the name used, the forwarding headers and the address must all say "home".
