@@ -110,6 +110,32 @@ def test_plan_prefers_non_dfs_block_after_radar_and_fixes_overlapping_24():
     assert r24["change"] and r24["channel"] == 1 and "overlaps channels 6 and 11" in r24["text"]
 
 
+def test_no_air_survey_means_no_pick_of_a_24_channel():
+    p = channels.plan([], UNITS, [], NOW)
+    r24 = p["recommend"]["2.4"]
+    assert p["surveyed"] == {"5": False, "2.4": False}
+    assert r24["channel"] is None and not r24["change"]
+    assert "overlaps channels 6 and 11" in r24["text"] and "No air survey" in r24["text"]
+    r5 = p["recommend"]["5"]                       # leaving a radar channel needs no survey
+    assert r5["block"] == "36-48" and r5["change"]
+    out = {i["rule"]: i for i in net_issues(_net(channel_plan=p, units=UNITS), {}, NOW)}
+    assert "2.4 GHz" not in out["channel_plan"]["evidence"] and "neighbours" not in out["channel_plan"]["evidence"]
+
+
+def test_no_air_survey_and_no_radar_channel_raises_no_channel_issue():
+    for ch in (48, 149):
+        units = [{**UNITS[0], "info": {"ifaces": [{"iface": "rai0", "band": "5", "type": "AP", "channel": ch, "width": 80},
+                                                  {"iface": "ra0", "band": "2.4", "type": "AP", "channel": 9, "width": 20}]}}]
+        p = channels.plan([], units, [], NOW)
+        assert not p["recommend"]["5"]["change"] and not p["recommend"]["2.4"]["change"]
+        assert "channel_plan" not in {i["rule"] for i in net_issues(_net(channel_plan=p, units=units), {}, NOW)}
+
+
+def test_survey_that_hears_only_your_own_units_still_counts():
+    p = channels.plan([_air(ROUTER, 9, "2.4", -50, own=ROUTER)], UNITS, [], NOW)
+    assert p["surveyed"]["2.4"] and p["recommend"]["2.4"]["change"] and p["recommend"]["2.4"]["channel"] == 1
+
+
 def test_radar_incidents_count_drops_and_stuck_devices():
     tv, phone = "02:00:00:00:20:01", "02:00:00:00:20:02"
     drops = [{"ts": NOW - 3598, "mac": tv, "kind": "disconnect"}, {"ts": NOW - 3597, "mac": phone, "kind": "disconnect"},
@@ -253,6 +279,21 @@ def test_dual_homed_conflict_pmf_firmware_and_names():
     assert "Main router: capable" in out["pmf_mismatch"]["evidence"] and "Box room: off" in out["pmf_mismatch"]["evidence"]
     assert "build 58396" in out["firmware_mismatch"]["evidence"] and "Box room" in out["firmware_mismatch"]["fixes"][0]
     assert out["suspect_name"]["subject"] == "02:00:00:00:70:05"
+
+
+def test_pmf_of_the_hidden_mesh_network_is_not_compared():
+    hidden = "0123456789ABCDEF0123456789ABCDEF"
+    sets = {ROUTER: {"wl0_ifname": "ra0", "wl0_mfp": "1", "wl1_ifname": "rai0", "wl1_mfp": "1"},
+            NODE: {"wl0_ifname": "ath0", "wl0_mfp": "0", "wl1_ifname": "ath1", "wl1_mfp": "0"}}
+
+    def units(ssid):
+        return [{"mac": ROUTER, "role": "router", "info": {"ifaces": [{"iface": "ra0", "band": "2.4", "ssid": ssid},
+                                                                      {"iface": "rai0", "band": "5", "ssid": ssid}]}},
+                {"mac": NODE, "role": "node", "info": {"ifaces": [{"iface": "ath0", "band": "2.4", "ssid": ssid},
+                                                                  {"iface": "ath1", "band": "5", "ssid": ssid}]}}]
+    rules = lambda ssid: {i["rule"] for i in net_issues(_net(settings=sets, units=units(ssid)), {}, NOW)}   # noqa: E731
+    assert "pmf_mismatch" not in rules(hidden)
+    assert "pmf_mismatch" in rules("Home-Net")
 
 
 def test_outdoor_wander():

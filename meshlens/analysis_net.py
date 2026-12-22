@@ -6,6 +6,7 @@ Inputs (all optional) in ``net``: ``pings`` (ping_minutes rows), ``speeds`` (spe
 """
 from __future__ import annotations
 
+import re
 import statistics
 import time
 from collections import defaultdict
@@ -466,17 +467,21 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
     r24 = (plan.get("recommend") or {}).get("2.4") or {}
     if rec5.get("change") or r24.get("change"):
         ev = []
+        surveyed = plan.get("surveyed") or {}
         for f in plan.get("five") or []:
             if f.get("current") or f["block"] == rec5.get("block"):
+                if not surveyed.get("5", True):
+                    ev.append(f"5 GHz {f['block']}{' (now)' if f.get('current') else ''}: no air survey, radar {f['radar_hits']}×")
+                    continue
                 ev.append(f"5 GHz {f['block']}{' (now)' if f.get('current') else ''}: {f['strong_neighbours']} strong / "
                           f"{f['neighbours']} neighbours" + (f", neighbours busy {f['busy_pct']}%" if f['busy_pct'] is not None else '') + ", "
                           f"radar {f['radar_hits']}×")
-        for c in plan.get("two4") or []:
+        for c in (plan.get("two4") or []) if surveyed.get("2.4", True) else []:
             if c.get("current") or c["channel"] == r24.get("channel"):
                 ev.append(f"2.4 GHz ch {c['channel']}{' (now)' if c.get('current') else ''}: {c['strong_neighbours']} strong / "
                           f"{c['neighbours']} overlapping neighbours")
         cur24 = ((plan.get("current") or {}).get("2.4") or {}).get("channel")
-        if cur24 and cur24 not in (1, 6, 11):
+        if r24.get("change") and cur24 and cur24 not in (1, 6, 11):
             ev.append(f"2.4 GHz is on channel {cur24}, between the non-overlapping channels 1, 6 and 11")
         out.append(_issue(
             "channel_plan", "medium" if rec5.get("change") else "low", "network", "channel_plan",
@@ -607,8 +612,13 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
 
     # Settings that should match on every unit.
     sets = net.get("settings") or {}
+    # wl0_mfp / wl1_mfp belong to each band's base network. On AiMesh that is usually the hidden network between units
+    # (a 32-digit hex name), not the one devices join, so its value says nothing about roaming.
+    hidden_mesh = {(u["mac"], i.get("iface")) for u in net.get("units") or [] for i in (u.get("info") or {}).get("ifaces") or []
+                   if re.fullmatch(r"[0-9A-F]{32}", i.get("ssid") or "")}
     for key, label in (("wl0_mfp", "2.4 GHz"), ("wl1_mfp", "5 GHz")):
-        vals = {u: v.get(key) for u, v in sets.items() if v.get(key) not in (None, "")}
+        vals = {u: v.get(key) for u, v in sets.items()
+                if v.get(key) not in (None, "") and (u, v.get(f"{key[:3]}_ifname")) not in hidden_mesh}
         if len(set(vals.values())) > 1:
             meaning = {"0": "off", "1": "capable", "2": "required"}
             out.append(_issue(
@@ -621,10 +631,9 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
                  "suits mixed devices) and apply; the nodes should pick it up when they sync.",
                  "If a node keeps a different value, update its firmware or restart it so it re-syncs."]))
             break
-    import re as _re
     builds = {}
     for u in net.get("units") or []:
-        m = _re.search(r"\.(\d{3})_(\d{5})", u.get("firmware") or "")
+        m = re.search(r"\.(\d{3})_(\d{5})", u.get("firmware") or "")
         if m:
             builds[u["mac"]] = (int(m.group(1)), int(m.group(2)), u.get("model") or "")
     if len({b[1] for b in builds.values()}) > 1:
@@ -641,7 +650,7 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
     # Names the router guessed from the maker's prefix that belong to a different maker.
     for d in net.get("devices") or []:
         n, src, vendor = d.get("name") or "", d.get("name_src") or "", (d.get("vendor") or "").lower()
-        if (src.startswith("asus:") and "oui" in src.lower() and _re.match(r"(ZenWiFi|RT-|GT-|TUF|ROG|RP-)", n)
+        if (src.startswith("asus:") and "oui" in src.lower() and re.match(r"(ZenWiFi|RT-|GT-|TUF|ROG|RP-)", n)
                 and vendor and "asus" not in vendor and d.get("last_seen") and now - d["last_seen"] < 86400):
             out.append(_issue(
                 "suspect_name", "info", "device", d["mac"], f"'{n}' is probably not an ASUS device",
@@ -689,7 +698,7 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for e in alerts:
         text = e["detail"].get("text") or "?"
-        groups[(e["unit"], _re.sub(r"\d+", "#", text)[:80])].append(e)
+        groups[(e["unit"], re.sub(r"\d+", "#", text)[:80])].append(e)
     sev_map = {"danger": "high", "warn": "medium", "info": "info"}
     own = own_unit_lookup(net.get("units") or [])
     for (pid, key), es in groups.items():
@@ -697,8 +706,8 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
         sev = sev_map.get(last.get("severity"), "low")
         text = last.get("text") or ""
         # The sender: "... from <mac> to <mac>", or "Access point <mac> disconnected devices ...".
-        sender = (_re.search(r"\bfrom ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})", text)
-                  or _re.search(r"[Aa]ccess point ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})", text))
+        sender = (re.search(r"\bfrom ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})", text)
+                  or re.search(r"[Aa]ccess point ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})", text))
         mine = own(sender.group(1)) if sender else None
         note = ""
         if mine and any(w in text.lower() for w in ("deauth", "disassoc", "disconnect")):
@@ -723,7 +732,7 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
     for p in plist:
         for b in ((p.get("air") or {}).get("beacons") or []):
             ssid, bssid, pmf = b.get("ssid") or "", (b.get("bssid") or "").lower(), b.get("pmf")
-            if not ssid or not pmf or _re.fullmatch(r"[0-9A-F]{32}", ssid):
+            if not ssid or not pmf or re.fullmatch(r"[0-9A-F]{32}", ssid):
                 continue
             from .hostpc import own_unit
             u = own_unit(bssid, net.get("units") or [])

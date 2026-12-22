@@ -404,7 +404,8 @@
   Wi-Fi off on devices that have a cable, or give the Wi-Fi side its own address.</p>
 <h3 id="issue-pmf_mismatch">Protected management frames differ between units</h3>
 <p>Each unit's own setting for PMF (WPA3's protection of disconnect and roaming messages). When units disagree, devices moving
-  between them can be refused (status 30) or have their saved key rejected (status 53). Set it once on the main router.</p>
+  between them can be refused (status 30) or have their saved key rejected (status 53). Set it once on the main router. The setting is
+  skipped on units where it belongs to the hidden network between mesh units; probes check what your own networks broadcast.</p>
 <h3 id="issue-firmware_mismatch">Different firmware builds</h3><p>Each model has its own firmware, but builds far apart are worth updating
   together: mesh fixes usually need both ends.</p>
 <h3 id="issue-speed_path_changed">Speed tests from this PC changed in one step</h3>
@@ -474,7 +475,9 @@
   days, and a small penalty for DFS (radar) blocks. Lowest wins. 149-161 is shown but not recommended because it isn't offered in
   every country (UK: indoor, low power). On 2.4 GHz anything other than 1, 6 or 11 overlaps two of them and takes interference from
   both. Neighbours are counted from where this PC is, so they reflect that room best. The radar table lists each detection, which
-  unit heard it, where 5 GHz moved, how many devices dropped, and which dual-band devices fell back to 2.4 GHz (and are still there).</p>
+  unit heard it, where 5 GHz moved, how many devices dropped, and which dual-band devices fell back to 2.4 GHz (and are still there).
+  With no air survey (for example MeshLens running on a server without Wi-Fi, and no probes) neighbour counts show "?", no 2.4 GHz
+  channel is picked, and 5 GHz advice rests on radar alone.</p>
 <h3 id="backhaul-traffic">Backhaul traffic</h3>
 <p>For each mesh node, the traffic over its own link to the mesh per band (MediaTek <code>apcli</code> interfaces, Qualcomm
   <code>sta</code> interfaces), from the interface counters MeshLens reads every poll. It shows which band a wireless bridge actually
