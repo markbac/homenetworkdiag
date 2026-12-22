@@ -274,6 +274,8 @@ Seen as an AiMesh node used as a wireless bridge (firmware 3.0.0.6.102_56747, ex
   Raspberry Pi with Ethernet and Wi-Fi up). A shared address between *differently* named devices is not reported: the
   stored address can be stale after a lease moves.
 - **pmf_mismatch / firmware_mismatch**: `wl0_mfp`/`wl1_mfp` read from every unit, and the firmware build number per unit.
+  The mfp values belong to the band's base network (`wlN_ifname`). Where that interface broadcasts the hidden 32-hex mesh
+  SSID the unit is left out of the comparison: devices never join it. `pmf_mismatch_air` covers what they do join.
 - **speed_path_changed**: a step change in this PC's speed tests (download ×2.5 and the bufferbloat grade together) means the
   PC's path changed, not the line; bufferbloat that vanished with it came from the old path.
 - **outdoor_wander**: indoor devices (not phones, tablets, laptops or private-address devices) with 5-70% of readings on an

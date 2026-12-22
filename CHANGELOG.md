@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Channel plan without a survey**: when nothing has been heard (e.g. MeshLens on a server without Wi-Fi) it says so instead of
+  naming channel 1 as the quietest, and raises no 2.4 GHz channel issue. Radar advice for 5 GHz still works.
+- **False "Protected management frames differ" issue**: the setting is no longer compared where it belongs to the hidden network
+  between mesh units rather than to a network your devices join.
 - **Show MeshLens on a wall board**: Settings → Web interface → *Pages allowed to show MeshLens inside them*. List the board's
   address (e.g. `http://board.example.uk`) and it can show MeshLens as one of its screens. Empty (the default) keeps every
   other page from framing MeshLens.

@@ -122,17 +122,18 @@ function drawBackhaul(d) {
 
 function channelPlanHtml(p) {
   const r5 = (p.recommend || {})["5"] || {}, r24 = (p.recommend || {})["2.4"] || {};
-  const cur = p.current || {};
+  const cur = p.current || {}, heard = p.surveyed || {};
+  const nb = (band, v) => heard[band] === false ? "?" : esc(v);
   const busy = (v) => v != null ? `<span class="bar"><i class="${pctClass(v, 50, 75)}" style="width:${Math.min(100, v)}%"></i></span> ${esc(v)}%` : "–";
   const radar = (p.radar || {}).incidents || [];
   const five = tbl(["Block", "", "Strong neighbours", "All neighbours", "Neighbours busy", "Radar (30 d)", "Score"],
     (p.five || []).map((f) => `<tr class="${f.block === r5.block ? "good-row" : ""}"><td><b>${esc(f.block)}</b>${f.current ? ' <span class="pill">now</span>' : ""}${f.block === r5.block ? ' <span class="pill good">best</span>' : ""}</td>
-      <td class="muted small">${esc(f.note)}</td><td class="${f.strong_neighbours >= 3 ? "warn" : ""}" title="${esc((f.neighbour_names || []).join(", "))}">${esc(f.strong_neighbours)}</td>
-      <td>${esc(f.neighbours)}</td><td>${busy(f.busy_pct)}${f.own_busy_pct != null ? ` <span class="muted small">yours ${esc(f.own_busy_pct)}%</span>` : ""}</td>
+      <td class="muted small">${esc(f.note)}</td><td class="${f.strong_neighbours >= 3 ? "warn" : ""}" title="${esc((f.neighbour_names || []).join(", "))}">${nb("5", f.strong_neighbours)}</td>
+      <td>${nb("5", f.neighbours)}</td><td>${busy(f.busy_pct)}${f.own_busy_pct != null ? ` <span class="muted small">yours ${esc(f.own_busy_pct)}%</span>` : ""}</td>
       <td class="${f.radar_hits ? "bad" : ""}">${f.radar_hits ? esc(f.radar_hits) + "× · " + esc(ago(f.last_radar)) : "–"}</td><td class="muted">${esc(f.score)}</td></tr>`));
   const two = tbl(["Channel", "Strong neighbours", "Overlapping neighbours", "Neighbours busy", "Score"],
     (p.two4 || []).map((c) => `<tr><td><b>${esc(c.channel)}</b>${c.current ? ' <span class="pill">now</span>' : ""}${c.channel === r24.channel ? ' <span class="pill good">best</span>' : ""}</td>
-      <td class="${c.strong_neighbours >= 3 ? "warn" : ""}" title="${esc((c.neighbour_names || []).join(", "))}">${esc(c.strong_neighbours)}</td><td>${esc(c.neighbours)}</td>
+      <td class="${c.strong_neighbours >= 3 ? "warn" : ""}" title="${esc((c.neighbour_names || []).join(", "))}">${nb("2.4", c.strong_neighbours)}</td><td>${nb("2.4", c.neighbours)}</td>
       <td>${busy(c.busy_pct)}${c.own_busy_pct != null ? ` <span class="muted small">yours ${esc(c.own_busy_pct)}%</span>` : ""}</td><td class="muted">${esc(c.score)}</td></tr>`));
   const inc = radar.length ? tbl(["When", "Heard by", "Channel", "Moved to", "Devices dropped", "Fell to 2.4 GHz", "Still on 2.4 GHz"],
     radar.slice().reverse().map((i) => `<tr><td>${esc(new Date(i.ts * 1000).toLocaleString())}</td><td>${esc(i.detected_by.join(", "))}</td>
@@ -148,7 +149,7 @@ function channelPlanHtml(p) {
       <div>5 GHz advice</div><div class="${r5.change ? "warn" : "good"}">${esc(r5.text || "–")}</div>
       <div>2.4 GHz now</div><div>${cur["2.4"] ? `channel ${esc(cur["2.4"].channel)}` : "–"}</div>
       <div>2.4 GHz advice</div><div class="${r24.change ? "warn" : "good"}">${esc(r24.text || "–")}</div>
-      <div>Based on</div><div>${esc(p.access_points_heard)} access points heard by this PC (${esc(p.neighbours_heard)} neighbours), last survey ${esc(ago(p.last_scan))}</div>
+      <div>Based on</div><div>${!p.last_scan ? "radar history only: no air survey in the last 24 hours" : `${esc(p.access_points_heard)} access points heard by this PC (${esc(p.neighbours_heard)} neighbours), last survey ${esc(ago(p.last_scan))}`}</div>
     </div>
     <h4>5 GHz blocks (80 MHz)</h4>${five}
     <h4>2.4 GHz channels</h4>${two}

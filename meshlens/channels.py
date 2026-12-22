@@ -102,6 +102,8 @@ def plan(air: list[dict[str, Any]], units: list[dict[str, Any]], unit_events: li
         merge_probe_aps(aps, probe_aps, units, {k: f"probe {v}" for k, v in pnames.items()})
     sensors = ["this PC"] + [f"probe {v}" for k, v in pnames.items() if any(r["probe"] == k for r in probe_aps or [])]
     own = _own_channels(units)
+    # Hearing only your own units is a survey (no neighbours); hearing nothing at all is not.
+    surveyed = {b: any(a.get("band") == b for a in aps.values()) for b in ("5", "2.4")}
     radar = [e for e in unit_events if e["kind"] == "radar"]
 
     # ---------------------------------------------------------------- 5 GHz
@@ -132,7 +134,7 @@ def plan(air: list[dict[str, Any]], units: list[dict[str, Any]], unit_events: li
         f["current"] = f["block"] == cur_block
     usable = [f for f in five if f["block"] != "149-161"] or five
     best5 = min(usable, key=lambda f: f["score"])
-    rec5 = _advice_5(best5, next((f for f in five if f["current"]), None), cur5)
+    rec5 = _advice_5(best5, next((f for f in five if f["current"]), None), cur5, surveyed["5"])
 
     # ---------------------------------------------------------------- 2.4 GHz
     two4 = []
@@ -150,15 +152,16 @@ def plan(air: list[dict[str, Any]], units: list[dict[str, Any]], unit_events: li
     for c in two4:
         c["current"] = bool(cur24) and c["channel"] == cur24["channel"]
     best24 = min(two4, key=lambda c: c["score"])
-    rec24 = _advice_24(best24, two4, cur24)
+    rec24 = _advice_24(best24, two4, cur24, surveyed["2.4"])
 
-    return {"generated": now, "five": five, "two4": two4, "current": own, "sensors": sensors,
+    return {"generated": now, "five": five, "two4": two4, "current": own, "sensors": sensors, "surveyed": surveyed,
             "recommend": {"5": rec5, "2.4": rec24},
             "access_points_heard": len(aps), "neighbours_heard": sum(1 for a in aps.values() if not a.get("own_unit")),
             "last_scan": max((a["ts"] for a in aps.values()), default=None)}
 
 
-def _advice_5(best: dict[str, Any], cur: dict[str, Any] | None, cur5: dict[str, Any] | None) -> dict[str, Any]:
+def _advice_5(best: dict[str, Any], cur: dict[str, Any] | None, cur5: dict[str, Any] | None,
+              surveyed: bool = True) -> dict[str, Any]:
     if not cur5:
         return {"block": best["block"], "change": False,
                 "text": f"Use channels {best['block']} on 5 GHz (MeshLens hasn't read the router's current 5 GHz channel yet)."}
@@ -167,6 +170,11 @@ def _advice_5(best: dict[str, Any], cur: dict[str, Any] | None, cur5: dict[str, 
         auto = " Set it as a fixed channel (or untick 'include DFS channels' on Auto) so Auto can't move to a radar channel." if not best["dfs"] else ""
         return {"block": best["block"], "change": False,
                 "text": f"Stay on {best['block']} (now channel {cur5['channel']}): {why}.{auto}"}
+    if not surveyed and cur and not cur["dfs"] and not cur["radar_hits"]:
+        # Without a survey only radar can justify a move; the scores say nothing about neighbours.
+        return {"block": cur["block"], "change": False,
+                "text": f"No air survey yet, so MeshLens can't compare blocks. {cur['block']} (now channel {cur5['channel']}) "
+                        "has no radar checks, so there is no reason to move."}
     reasons = []
     if cur and cur["radar_hits"]:
         reasons.append(f"radar hit {cur['block']} {cur['radar_hits']} time{'s' if cur['radar_hits'] > 1 else ''}")
@@ -181,7 +189,16 @@ def _advice_5(best: dict[str, Any], cur: dict[str, Any] | None, cur5: dict[str, 
     return {"block": best["block"], "change": change, "text": text}
 
 
-def _advice_24(best: dict[str, Any], two4: list[dict[str, Any]], cur24: dict[str, Any] | None) -> dict[str, Any]:
+def _advice_24(best: dict[str, Any], two4: list[dict[str, Any]], cur24: dict[str, Any] | None,
+               surveyed: bool = True) -> dict[str, Any]:
+    if not surveyed:
+        # Every channel scores 0 with nothing heard, so "best" would just be the first one in the list.
+        text = "No air survey yet, so MeshLens can't say which of 1, 6 or 11 is quietest here."
+        if cur24 and cur24["channel"] not in CHANNELS_24:
+            overl = [c["channel"] for c in two4 if abs(c["channel"] - cur24["channel"]) <= 4]
+            text += (f" 2.4 GHz is on channel {cur24['channel']}, which overlaps channels {' and '.join(map(str, overl))}: "
+                     "check with a Wi-Fi scanner and use one of 1, 6 or 11 at 20 MHz.")
+        return {"channel": None, "change": False, "text": text}
     if not cur24:
         return {"channel": best["channel"], "change": False, "text": f"Use channel {best['channel']} at 20 MHz."}
     ch = cur24["channel"]
