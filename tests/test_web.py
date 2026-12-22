@@ -226,3 +226,23 @@ def test_released_date_matches_the_changelog():
     text = (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
     heading = re.search(rf"^## {re.escape(__version__)} — (.+)$", text, re.M).group(1).strip()
     assert datetime.strptime(heading, "%d %B %Y").date().isoformat() == __released__
+
+
+def test_story_endpoint_merges_paired_addresses(tmp_home, monkeypatch):
+    monkeypatch.setattr("meshlens.config.Config.save", lambda self: None)
+    now = time.time()
+    a, b = "3a:99:7f:fd:a8:ec", "3a:99:7f:fd:a8:ed"
+    db.upsert_device(b, now, name="Pixel-10-Pro")
+    db.insert_events([{"ts": now - 100 + k, "unit": "u1", "kind": "connect", "mac": m, "iface": "ra1", "detail": {},
+                       "raw_hash": f"s{k}"} for k, m in enumerate([a, b, a])])
+    engine = FakeEngine()
+    engine.pairs = lambda: {a: b}
+
+    async def scenario():
+        async with TestClient(TestServer(build_app(engine, Auth(tmp_home / "web_auth.json")))) as c:
+            await c.post("/api/auth/setup", json={"password": "a-long-password"})
+            s = await (await c.get(f"/api/devices/{a}/story?at={now}&span=600")).json()
+            assert s["mac"] == b and s["addresses"] == [b, a]
+            assert "changed units 3 times" in s["headline"] and s["headline"].startswith("Pixel-10-Pro")
+            assert (await c.get(f"/api/devices/{a}/story?at=x")).status == 400
+    run(scenario())

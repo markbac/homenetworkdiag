@@ -102,6 +102,7 @@ def build_app(engine: Engine, auth: Auth) -> web.Application:
     r.add_get("/api/export/datasets", export_datasets)
     r.add_get("/api/export", export_get)
     r.add_get("/api/devices/{mac}/graphs", device_graphs)
+    r.add_get("/api/devices/{mac}/story", device_story)
     r.add_get("/manifest.webmanifest", manifest)
     r.add_get("/icon-{size:(180|192|512)}.png", icon)
     r.add_post("/api/update/install", update_install)
@@ -635,6 +636,41 @@ async def hostpc_get(request: web.Request) -> web.Response:
     st = engine.host.status
     return web.json_response({"enabled": engine.cfg.hostpc.enabled, "link": st.get("link"), "adapters": st.get("adapters"),
                               "last_scan": st.get("last_scan"), "scan": scan})
+
+
+def _family(engine: Any, mac: str) -> tuple[str, list[str]]:
+    """A device's canonical address and every address it uses (Wi-Fi 7 pairs, D-41)."""
+    pairs = getattr(engine, "pairs", lambda: {})() or {}
+    canon = pairs.get(mac, mac)
+    return canon, [canon] + sorted(a for a, c in pairs.items() if c == canon)
+
+
+def _story(engine: Any, mac: str, at: float, span: float) -> dict[str, Any]:
+    from .. import normals, story
+    from ..names import display_name
+    canon, macs = _family(engine, mac)
+    lo, hi = at - span, at + span
+    evs, sms = [], []
+    for m in macs:
+        evs += db.events(lo, mac=m, until=hi, limit=5000)
+        sms += [s for s in db.station_history(m, lo) if s["ts"] <= hi]
+    pairs = {m: canon for m in macs if m != canon}
+    pings = [p for p in db.ping_minutes(lo) if p["ts"] <= hi]
+    out = story.story(canon, at, span, normals.canonicalise(evs, pairs), normals.canonicalise(sms, pairs), pings,
+                      db.units(), display_name(db.device(canon), canon))
+    out["addresses"] = macs
+    return out
+
+
+async def device_story(request: web.Request) -> web.Response:
+    """What happened to a device around a moment (``at``, default now; ``span`` seconds each side, max 2 h)."""
+    try:
+        at = float(request.query.get("at") or time.time())
+        span = max(300.0, min(float(request.query.get("span") or 1800), 7200.0))
+    except ValueError:
+        return web.json_response({"error": "at and span must be numbers"}, status=400)
+    mac = request.match_info["mac"].lower()
+    return web.json_response(await asyncio.to_thread(_story, request.app[ENGINE], mac, at, span))
 
 
 async def device_graphs(request: web.Request) -> web.Response:
