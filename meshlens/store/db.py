@@ -498,7 +498,7 @@ def latest_radio() -> list[dict[str, Any]]:
 def station_samples_since(since: float) -> list[dict[str, Any]]:
     """Compact per-sample rows for analysis."""
     return _rows(conn().execute(
-        "SELECT ts, unit, mac, band, rssi, tx_rate FROM station_samples WHERE ts >= ? ORDER BY ts", (since,)))
+        "SELECT ts, unit, mac, band, rssi, tx_rate, connected_s FROM station_samples WHERE ts >= ? ORDER BY ts", (since,)))
 
 
 def latest_settings() -> dict[str, dict[str, str]]:

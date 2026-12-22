@@ -253,3 +253,65 @@ def test_fixed_moved_unit():
                   normals={tv: _normal(0, 0, units={ROUTER: 0.97, NODE: 0.03})})
     i = next(i for i in res["issues"] if i["rule"] == "moved_unit")
     assert i["severity"] == "low" and "Upstairs" in i["title"] and "Main" in i["evidence"]
+
+
+# ---------------------------------------------------------------- episodes as issues
+def _joins(mac, starts, unit=ROUTER):
+    return [ev(s - k * 30, "connect", mac, unit=unit) for s in starts for k in range(3)]
+
+
+def test_rough_patches_fixed_device_low():
+    tv = "02:bb:00:00:00:01"
+    res = analyse(_joins(tv, [5000, 20000]), [], [], UNITS, [{"mac": tv, "name": "TV", "dtype": "tv / streamer"}], {},
+                  now=NOW)
+    i = next(i for i in res["issues"] if i["rule"] == "rough_patches")
+    assert i["subject"] == tv and i["count"] == 2 and len(i["patches"]) == 2
+
+
+def test_rough_patches_phone_only_above_normal():
+    devs = [{"mac": PHONE, "name": "Pixel-10-Pro", "dtype": "phone / tablet", "randomised": 1}]
+    n = _normal(0, 0)
+    n.update(patch_median=1, patch_p90=2, patch_hours=[0] * 17 + [5, 6] + [0] * 5)
+    few = analyse(_joins(PHONE, [5000, 20000]), [], [], UNITS, devs, {}, now=NOW, normals={PHONE: n})
+    assert "rough_patches" not in {r for r, _ in rules(few)}
+    many = analyse(_joins(PHONE, [5000 + 1000 * k for k in range(6)]), [], [], UNITS, devs, {}, now=NOW,
+                   normals={PHONE: n})
+    i = next(i for i in many["issues"] if i["rule"] == "rough_patches")
+    assert i["severity"] == "medium" and "usually about 1 a day" in i["evidence"] and "17–19h" in i["evidence"]
+
+
+def test_unit_episode_issues():
+    garden = {"mac": NODE, "role": "node", "alias": "Upstairs", "reachable": 1, "macs": [], "ip": "10.0.11.14"}
+    units = [UNITS[0], garden]
+    t = NOW - 3000
+    evs = [{"ts": t + k * 600, "kind": "connect", "mac": f"02:cc:00:00:00:0{k}", "unit": NODE, "iface": "ath1",
+            "band": "5", "detail": {}} for k in range(5)]
+    pings = [{"ts": (t + k * 600) // 60 * 60, "target": "10.0.11.14", "kind": "node", "label": "Upstairs", "lost": 5, "sent": 30, "avg_ms": 50, "min_ms": 2, "max_ms": 400, "jitter_ms": 30,
+              "p95_ms": 300} for k in range(5)]
+    sm = []
+    for k in range(2):
+        b = NOW - 20000 + k * 5000
+        sm += [{"ts": b, "unit": ROUTER, "mac": PHONE, "band": "6", "rssi": -76, "tx_rate": 50, "connected_s": 900},
+               {"ts": b + 60, "unit": ROUTER, "mac": PHONE, "band": "2.4", "rssi": -60, "tx_rate": 50, "connected_s": 5}]
+        sm += [{"ts": b + 200 + p * 60, "unit": u, "mac": "02:dd:00:00:00:01", "band": "5", "rssi": -60, "tx_rate": 50,
+                "connected_s": c} for p in range(4) for u, c in ((NODE, 3000 + p * 60), (ROUTER, 10 + p * 60))]
+        sm.insert(0, {"ts": b + 140, "unit": NODE, "mac": "02:dd:00:00:00:01", "band": "5", "rssi": -60,
+                      "tx_rate": 50, "connected_s": 2940})
+    res = analyse(evs, sorted(sm, key=lambda s: s["ts"]), [], units, [], {}, now=NOW, net={"pings": pings})
+    got = {(i["rule"], i["subject"]): i for i in res["issues"]}
+    j = got[("joined_struggling_unit", NODE)]
+    assert j["severity"] == "medium" and j["count"] == 5
+    assert ("six_ghz_edge", ROUTER) in got and got[("six_ghz_edge", ROUTER)]["count"] == 2
+    left = got[("leftover_listing", NODE)]
+    assert left["severity"] == "low" and left["count"] == 2 and "Upstairs" in left["title"]
+
+
+def test_unknown_unit_name_falls_back_to_mac():
+    gone = "02:ee:00:00:00:09"
+    sm = [{"ts": NOW - 9000 + k * 1000, "unit": gone, "mac": PHONE, "band": "6", "rssi": -78, "tx_rate": 50}
+          for k in range(2)]
+    sm += [{"ts": NOW - 9000 + k * 1000 + 60, "unit": gone, "mac": PHONE, "band": "2.4", "rssi": -60, "tx_rate": 50}
+           for k in range(2)]
+    res = analyse([], sorted(sm, key=lambda s: s["ts"]), [], UNITS, [], {}, now=NOW)
+    i = next(i for i in res["issues"] if i["rule"] == "six_ghz_edge")
+    assert gone in i["title"]

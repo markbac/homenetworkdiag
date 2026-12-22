@@ -78,6 +78,34 @@ def _issue(rule: str, severity: str, scope: str, subject: str | None, title: str
 
 
 
+def _by_unit(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        if r.get("unit"):
+            out[r["unit"]].append(r)
+    return out
+
+
+def _busy_hours(counts: list[int]) -> str | None:
+    """'mostly 17–19h' when most rough patches fall in a few neighbouring hours."""
+    total = sum(counts)
+    if total < 3 or len(counts) != 24:
+        return None
+    best = max(range(24), key=lambda h: counts[h] + counts[(h + 1) % 24])
+    lo, hi = best, (best + 1) % 24
+    share = counts[lo] + counts[hi]
+    while share < 0.6 * total and (hi - lo) % 24 < 5:
+        if counts[(lo - 1) % 24] >= counts[(hi + 1) % 24]:
+            lo = (lo - 1) % 24
+            share += counts[lo]
+        else:
+            hi = (hi + 1) % 24
+            share += counts[hi]
+    if share < 0.6 * total:
+        return None
+    return f"mostly {lo}–{(hi + 1) % 24}h"
+
+
 def _pattern(starts: list[float]) -> dict[str, int] | None:
     """Bursts that start at the same minute past the hour (within 2 minutes), at least 4 times: a timer."""
     if len(starts) < 4:
@@ -542,6 +570,78 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
                 "Devices share airtime; many slow 2.4 GHz devices (smart plugs, cameras) leave less for the rest.",
                 ["Move devices that support 5 GHz off 2.4 GHz.", "Spread smart-home devices over units, or use a "
                  "separate IoT network on 2.4 GHz only."]))
+
+    # ------------------------------------------------ episodes (rough patches, leftovers, struggling units, 6 GHz edge)
+    from . import episodes
+    for mac, ps in episodes.rough_patches(events).items():
+        kind, n = kind_of.get(mac, "unknown"), ready(mac)
+        cnt = len(ps)
+        if kind == "mobile":
+            if not n or cnt < max(3, 3 * n["patch_median"] * period_days) or cnt <= n["patch_p90"] * period_days:
+                continue
+            sev = "medium"
+        else:
+            if n and cnt <= max(1, n["patch_p90"] * period_days):
+                sev = "low"
+            else:
+                sev = "medium" if cnt >= 3 else "low"
+        when = "; ".join(f"{_hm(p['from'])} ({p['joins']} joins: " + " → ".join(uname(u) for u in p["units"]) + ")"
+                         for p in ps[-3:])
+        evidence = f"{cnt} rough patch{'es' if cnt != 1 else ''}: {when}."
+        if n:
+            hrs = _busy_hours(n.get("patch_hours") or [])
+            evidence += f" Normal for it: usually about {n['patch_median']:.0f} a day" + (f", {hrs}" if hrs else "") + "."
+        issues.append(_issue(
+            "rough_patches", sev, "device", mac, f"{dname(mac)} had rough patches",
+            evidence,
+            "A rough patch is three or more joins within two minutes: the device couldn't settle on a unit, so it "
+            "had moments with no connection or a slow one. It happens where two units are about equally weak.",
+            ["Open the device and use \"What happened at…\" on a rough patch to see where it went.",
+             "If they happen at the same hours, it is one spot in the house: a unit nearer that spot is the fix."],
+            ps[0]["from"], ps[-1]["to"], count=cnt,
+            patches=[{"from": p["from"], "to": p["to"], "joins": p["joins"]} for p in ps]))
+
+    for unit, rows in _by_unit(episodes.leftover_listings(samples)).items():
+        if len(rows) < 2:
+            continue
+        longest = max(r["to"] - r["from"] for r in rows)
+        issues.append(_issue(
+            "leftover_listing", "low", "unit", unit, f"{uname(unit)} keeps listing devices after they leave",
+            f"{len(rows)} times a device stayed in {uname(unit)}'s list after joining another unit (longest "
+            f"{max(1, round(longest / 60))} min): " + ", ".join(sorted({dname(r['mac']) for r in rows})[:5]) + ".",
+            "When a device moves without saying goodbye, the old unit keeps it listed until it times out. Traffic "
+            "for it can be sent the wrong way meanwhile, and client counts are too high.",
+            ["Nothing to set on stock ASUS firmware; if it is frequent, keep the unit's firmware up to date.",
+             "MeshLens counts the device where it really is."],
+            rows[0]["from"], rows[-1]["to"], count=len(rows), devices=sorted({r["mac"] for r in rows})))
+
+    sj = episodes.struggling_joins(events, (net or {}).get("pings") or [], units)
+    for unit, rows in _by_unit(sj).items():
+        worst = max(rows, key=lambda r: (r["lost"], r["p95"] or 0))
+        issues.append(_issue(
+            "joined_struggling_unit", "medium" if len(rows) >= 5 else "low", "unit", unit,
+            f"Devices joined {uname(unit)} while its link was struggling",
+            f"{len(rows)} joins to {uname(unit)} in minutes when MeshLens's pings to it were failing (worst "
+            f"{_hm(worst['ts'])}: {worst['lost']} of 30 lost"
+            + (f", slowest {worst['p95']:.0f} ms" if worst.get("p95") else "") + "): "
+            + ", ".join(sorted({dname(r['mac']) for r in rows})[:5]) + ".",
+            "A unit whose link back to the router is dropping packets still accepts devices. They then get a poor "
+            "connection, and often hop again a minute later.",
+            ["Check this unit's backhaul on the Topology tab: a closer uplink unit, or a cable (Ethernet backhaul), is "
+             "the lasting fix.", "If it is an outdoor or far unit, choosing its uplink unit in the ASUS app may help."],
+            rows[0]["ts"], rows[-1]["ts"], count=len(rows), devices=sorted({r["mac"] for r in rows})))
+
+    for unit, rows in _by_unit(episodes.six_ghz_edge(samples)).items():
+        if len(rows) < 2:
+            continue
+        issues.append(_issue(
+            "six_ghz_edge", "low", "unit", unit, f"6 GHz from {uname(unit)} doesn't reach where some devices are",
+            f"{len(rows)} times a device on {uname(unit)}'s 6 GHz at {min(r['rssi'] for r in rows)} dBm or so fell back "
+            "to 2.4 GHz within 10 minutes: " + ", ".join(sorted({dname(r['mac']) for r in rows})[:5]) + ".",
+            "6 GHz is fast but short-range and stopped by walls more than 5 GHz. At the edge, devices drop to 2.4 GHz, "
+            "which is slow and crowded.",
+            ["Nothing to change on the device; a unit nearer where they are used, or 5 GHz there, is the fix."],
+            rows[0]["ts"], rows[-1]["fell_at"], count=len(rows), devices=sorted({r["mac"] for r in rows})))
 
     # ------------------------------------------------ patterns across devices
     def _score(mac: str, f: dict[str, Any]) -> int:
