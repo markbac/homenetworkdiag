@@ -332,7 +332,7 @@ class Engine:
             out = run_script(r.host, r.port, r.username, self.router_password(),
                              rst.run_script(m.internet_targets[0] if m.internet_targets else "1.1.1.1"), timeout=45)
             s = P.split_sections(out)
-            res = rst.parse_run(s.get("ookla", ""), s.get("ping", ""))
+            res = rst.parse_run(s.get("ookla", ""), s.get("ping", ""), s.get("ookla_err", ""))
         except Exception as e:
             res = {"error": f"{type(e).__name__}: {e}"}
         finally:

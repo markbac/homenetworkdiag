@@ -34,6 +34,46 @@ const Charts = (() => {
     return d;
   }
 
+  /** Changes marked on a time chart. Marks closer than a few pixels become one group ("3 changes"); labels go
+   *  on up to three rows so they never overlap, are cut short to fit, and flip left at the right edge. Hovering
+   *  a line or label lists every change in the group with its time. */
+  /** Short chart label for a change note; the full note stays in the hover text. */
+  function shortMark(label) {
+    const l = String(label).replace(/\s*\(recorded automatically\)\s*$/, "");
+    const fw = l.match(/^Firmware on (.+?) changed/);
+    if (fw) return `${fw[1]} firmware`;
+    const up = l.match(/^MeshLens updated: .*?→\s*(\S+)/);
+    return up ? `MeshLens ${up[1]}` : l;
+  }
+
+  function markLayer(marks, t0, t1, x, top, bottom, left, right) {
+    const CH = 6.2, ROWS = 3, GAP = 8;   // approx. character width of .ax text; rows; min px between groups
+    const pts = marks.filter((m) => m.t >= t0 && m.t <= t1).sort((a, b) => a.t - b.t);
+    const groups = [];
+    for (const m of pts) {
+      const g = groups[groups.length - 1];
+      if (g && x(m.t) - x(g.items[g.items.length - 1].t) < GAP) g.items.push(m); else groups.push({ items: [m] });
+    }
+    const rowEnd = new Array(ROWS).fill(-Infinity);
+    let out = "";
+    for (const g of groups) {
+      const gx = x(g.items[0].t);
+      const tip = g.items.map((m) => `${new Date(m.t * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  ${m.label}`).join("\n");
+      for (const m of g.items) out += `<line x1="${x(m.t)}" x2="${x(m.t)}" y1="${top}" y2="${bottom}" stroke="${css("--accent")}" stroke-dasharray="3 3" class="mark-line"><title>${e(tip)}</title></line>`;
+      let text = g.items.length > 1 ? `${g.items.length} changes` : shortMark(g.items[0].label);
+      const room = Math.max(40, Math.min(170, right - left));
+      if (text.length * CH > room) text = text.slice(0, Math.max(4, Math.floor(room / CH) - 1)) + "…";
+      const w = (text.length + 2) * CH;
+      const flip = gx + 3 + w > right;                       // near the right edge: label to the left of the line
+      const a = flip ? gx - 3 - w : gx + 3, b = a + w;
+      let row = rowEnd.findIndex((end) => a > end + 4);
+      if (row < 0) { out += `<text x="${gx}" y="${top + 10}" text-anchor="middle" class="ax mark"><title>${e(tip)}</title>▼</text>`; continue; }
+      rowEnd[row] = b;
+      out += `<text x="${flip ? gx - 3 : gx + 3}" y="${top + 10 + row * 12}" ${flip ? 'text-anchor="end"' : ""} class="ax mark"><title>${e(tip)}</title>▼ ${e(text)}</text>`;
+    }
+    return out;
+  }
+
   /** Time series. opts: {series: {name: [[t, v], ...]}, type: "line"|"area"|"bars", stacked, unit, height,
    *  yMin, yMax, invert (for dBm: higher is better but negative), refLines: [{y, label}], colors: {name: cssVar}} */
   function time(el, opts) {
@@ -65,11 +105,7 @@ const Charts = (() => {
     }
     for (let i = 0; i <= 5; i++) { const t = t0 + (span * i) / 5; s += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle" class="ax">${e(fmtT(t, span))}</text>`; }
     // Changes the user marked (Settings → Changes you made), on every time chart.
-    for (const m of (opts.marks || (typeof MESHLENS_MARKS !== "undefined" ? MESHLENS_MARKS : []))) {
-      if (m.t < t0 || m.t > t1) continue;
-      s += `<line x1="${x(m.t)}" x2="${x(m.t)}" y1="${T}" y2="${H - B}" stroke="${css("--accent")}" stroke-dasharray="3 3"><title>${e(m.label)}</title></line>`
-        + `<text x="${x(m.t) + 3}" y="${T + 10}" class="ax mark">▼ ${e(String(m.label).slice(0, 24))}</text>`;
-    }
+    s += markLayer(opts.marks || (typeof MESHLENS_MARKS !== "undefined" ? MESHLENS_MARKS : []), t0, t1, x, T, H - B, L, W - R);
     for (const r of opts.refLines || []) {
       if (r.y < lo || r.y > hi) continue;
       s += `<line x1="${L}" x2="${W - R}" y1="${y(r.y)}" y2="${y(r.y)}" stroke="${css(r.color || "--warn")}" stroke-dasharray="5 4"/><text x="${W - R - 4}" y="${y(r.y) - 4}" text-anchor="end" class="ax">${e(r.label)}</text>`;
