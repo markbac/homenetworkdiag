@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import ssl
 import time
 import urllib.request
 from collections import defaultdict
@@ -104,10 +105,11 @@ def due(now: float, last_key: str | None) -> bool:
     return lt.tm_wday > 0 or (lt.tm_hour, lt.tm_min) >= SEND_AT
 
 
-def _post(url: str, body: dict[str, Any], headers: dict[str, str]) -> None:
+def _post(url: str, body: dict[str, Any], headers: dict[str, str], verify: bool = True) -> None:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={**headers, "Content-Type": "application/json"},
                                  method="POST")
-    with urllib.request.urlopen(req, timeout=15) as r:   # noqa: S310 (the user's own Home Assistant)
+    ctx = ssl._create_unverified_context() if url.startswith("https") and not verify else None   # noqa: S323 (a user setting)
+    with urllib.request.urlopen(req, timeout=15, context=ctx) as r:   # noqa: S310 (the user's own Home Assistant)
         r.read()
 
 

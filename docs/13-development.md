@@ -63,6 +63,8 @@ Never point a test instance at the live data folder: the running tray app owns i
 | `meshlens/web/static/guidance.js` | Step-by-step links, "check it worked", grouping, checklist, hidden issues, marked changes |
 | `meshlens/integrations.py` | Read-only connection tests for Pi-hole, Home Assistant, UniFi |
 | `meshlens/collectors/switches.py` | Managed switches: UniFi (controller API) and TP-Link Easy Smart (web page) port counters, devices per port |
+| `meshlens/linkspeed.py`, `meshlens/insights.py` | Usual link speed, slow spells and interference; issues grouped into insights |
+| `meshlens/notify.py` | Daily summary, alerts and events through Home Assistant |
 | `meshlens/engine.py` | Background scheduler, retention |
 | `meshlens/web/` | aiohttp server, login, JSON API, static UI, `static/help.html` (in-app help) |
 | `meshlens/tray.py` | System tray icon |

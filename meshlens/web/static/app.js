@@ -469,7 +469,7 @@ const SECTIONS = [
     { k: "enabled", label: "Use Pi-hole", type: "bool" }, { k: "url", label: "Address", type: "text", hint: "e.g. http://10.0.10.53" },
     { k: "version", label: "Pi-hole version", type: "select", opts: [["6", "v6 (2025 and later)"], ["5", "v5"]] },
     { k: "verify_tls", label: "Check HTTPS certificate", type: "bool" }] },
-  { id: "homeassistant", title: "Home Assistant", help: "set-homeassistant", test: true, secretLabel: "Long-lived access token", note: "Read-only: device names, rooms, and which smart devices are offline. Collector still to come.", fields: [
+  { id: "homeassistant", title: "Home Assistant", help: "set-homeassistant", test: true, secretLabel: "Long-lived access token", note: "Used to send phone messages and events (switch them on under Phone messages). Reading device names and rooms is still to come.", fields: [
     { k: "enabled", label: "Use Home Assistant", type: "bool" }, { k: "url", label: "Address", type: "text", hint: "e.g. http://homeassistant.local:8123" },
     { k: "verify_tls", label: "Check HTTPS certificate", type: "bool" }] },
   { id: "unifi", title: "UniFi controller", help: "set-unifi", test: true, secretLabel: "Password of the View Only admin", note: "Read-only: switch ports, link speeds, PoE and which device is on which port. Collector still to come.", fields: [
@@ -505,9 +505,12 @@ const SECTIONS = [
     { k: "expected_up_mbps", label: "Your plan's upload (Mbit/s, 0 = unknown)", type: "number" }] },
   { id: "hostpc", title: "This PC as a sensor", help: "hostpc", note: "Uses this PC's Wi-Fi card to survey the air (works while it is not connected) and its network adapter to watch for broadcast floods. Read-only.", fields: [
     { k: "enabled", label: "Use this PC as a sensor", type: "bool" }] },
-  { id: "reports", title: "Weekly report", help: "weekly-report", note: "The weekly report is on the Report page (This week). MeshLens can also send its headline to your phone every Monday morning through Home Assistant (set its address and token under Home Assistant first). Off unless you name a notify service.", fields: [
-    { k: "weekly_notify", label: "Home Assistant notify service (empty = no message)", type: "text" },
-    { k: "link", label: "Address the message opens (e.g. http://meshlens.1lg.uk/report?week=1)", type: "text" }] },
+  { id: "reports", title: "Phone messages", help: "messages", note: "Sent through Home Assistant: set its address and token under Home Assistant first. Each message is off while its box is empty. The service is usually notify.mobile_app_ and your phone's name.", fields: [
+    { k: "daily_notify", label: "Daily summary, from 08:07: send to", type: "text", hint: "e.g. notify.mobile_app_pixel_10_pro" },
+    { k: "alert_notify", label: "Urgent alerts: send to", type: "text", hint: "mesh units and devices you watch" },
+    { k: "weekly_notify", label: "Weekly report headline, Mondays from 08:07: send to", type: "text" },
+    { k: "ha_events", label: "Send events to Home Assistant, for your own automations", type: "bool" },
+    { k: "link", label: "Address the messages open (e.g. http://meshlens.example.uk/report?week=1)", type: "text" }] },
   { id: "analysis", title: "Analysis thresholds", help: "set-analysis", note: "When MeshLens raises an issue. Defaults suit a typical home mesh.", fields: [
     { k: "kick_loop_count", label: "Kick loop: kicks", type: "number" }, { k: "kick_loop_minutes", label: "…within minutes", type: "number" },
     { k: "roam_storm_count", label: "Roam storm: attempts", type: "number" }, { k: "roam_storm_seconds", label: "…within seconds", type: "number" },

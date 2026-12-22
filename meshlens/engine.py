@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 from . import config as config_mod
-from . import analysis, channels, oui, secrets, topology, updater
+from . import analysis, channels, notify, oui, secrets, topology, updater
 from .collectors.asus.collector import AsusCollector
 from .collectors import switches
 from .collectors.devolo import DevoloCollector
@@ -30,6 +30,10 @@ def node_ping_targets(units: list[dict[str, Any]], polled: set[str]) -> list[dic
     since a node that answers ping but not SSH is worth watching. Nodes that have left the mesh are skipped."""
     return [{"target": u["ip"], "kind": "node", "label": u.get("alias") or u.get("model") or u["ip"]}
             for u in units if u.get("role") == "node" and u.get("ip") and (u.get("reachable") or u["mac"] in polled)]
+
+
+def _ha_token(cfg: config_mod.Config) -> str | None:
+    return secrets.get_secret(secrets.SERVICE_KINDS["homeassistant"], secrets.service_ident("homeassistant", cfg))
 
 
 def _usual_rates(now: float, cached: tuple[Any, dict[str, Any]] | None) -> tuple[Any, dict[str, Any]]:
@@ -69,6 +73,7 @@ class Engine:
         self._analysis: dict[float, tuple[float, dict[str, Any]]] = {}
         self._channels: tuple[float, dict[str, Any]] | None = None
         self._lock = threading.Lock()
+        self.messenger = notify.Messenger(cfg, lambda: self.analysis(24), lambda: _ha_token(self.cfg))
 
     # ------------------------------------------------------------ control
 
@@ -110,6 +115,7 @@ class Engine:
             self.devolo.cfg = cfg.devolo
             self.probes.cfg = cfg.probes
             self.monitor.cfg = cfg.monitor
+            self.messenger.cfg = cfg
             self._analysis.clear()
 
     def analysis(self, hours: float = 24, max_age: float = 60) -> dict[str, Any]:
@@ -483,7 +489,7 @@ class Engine:
         rc, ha = self.cfg.reports, self.cfg.homeassistant
         if not rc.weekly_notify or not ha.url or not weekly.due(now, db.meta_get("weekly_sent")):
             return False
-        token = secrets.get_secret(secrets.SERVICE_KINDS["homeassistant"], secrets.service_ident("homeassistant", self.cfg))
+        token = _ha_token(self.cfg)
         if not token:
             return False
         w = self.weekly_report(now)
@@ -598,5 +604,6 @@ class Engine:
                     db.prune(self.cfg.retention.raw_days, self.cfg.retention.summary_days)
                     jsonl.prune(self.root, self.cfg.retention.raw_days)
                     last_prune = time.time()
+                self.messenger.start()
             self._wake.wait(self.cfg.router.poll_seconds)
             self._wake.clear()
