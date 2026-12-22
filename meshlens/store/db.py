@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS devices (
   wifi_auth TEXT, unit TEXT, band TEXT,
   -- manual enrichment (ENR-01): always wins over detected values
   user_name TEXT, owner TEXT, room TEXT, user_type TEXT, tags TEXT, notes TEXT,
+  user_kind TEXT,                 -- the user's choice: mobile / fixed / gadget (D-40); empty = MeshLens guesses
   watched INTEGER DEFAULT 0,
   -- discovery (DEV-01, SVC-*)
   names TEXT,                     -- JSON {source: name}: dhcp, mdns, netbios, dns, ssdp
@@ -211,6 +212,10 @@ CREATE TABLE IF NOT EXISTS daily_device_summary (
   avg_rssi REAL, avg_tx_rate REAL, samples INTEGER, score INTEGER,
   PRIMARY KEY (day, mac)
 );
+
+CREATE TABLE IF NOT EXISTS device_normals (
+  mac TEXT PRIMARY KEY, updated REAL, data TEXT
+);
 """
 
 _local = threading.local()
@@ -293,7 +298,7 @@ def upsert_device(mac: str, now: float, **fields: Any) -> None:
 
 def update_enrichment(mac: str, **fields: Any) -> bool:
     """Manual enrichment (ENR-01). Unknown keys are ignored."""
-    allowed = {"user_name", "owner", "room", "user_type", "tags", "notes", "watched"}
+    allowed = {"user_name", "owner", "room", "user_type", "user_kind", "tags", "notes", "watched"}
     cols = {k: v for k, v in fields.items() if k in allowed}
     if not cols:
         return False
@@ -494,7 +499,7 @@ def latest_radio() -> list[dict[str, Any]]:
 def station_samples_since(since: float) -> list[dict[str, Any]]:
     """Compact per-sample rows for analysis."""
     return _rows(conn().execute(
-        "SELECT ts, unit, mac, band, rssi, tx_rate FROM station_samples WHERE ts >= ? ORDER BY ts", (since,)))
+        "SELECT ts, unit, mac, band, rssi, tx_rate, connected_s FROM station_samples WHERE ts >= ? ORDER BY ts", (since,)))
 
 
 def latest_settings() -> dict[str, dict[str, str]]:
@@ -600,6 +605,41 @@ def daily_traffic(since_day: str, mac: str | None = None) -> list[dict[str, Any]
         q += " AND mac = ?"
         args.append(mac.lower())
     return _rows(conn().execute(q + " ORDER BY day", args))
+
+
+def meta_get(key: str) -> str | None:
+    row = conn().execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def meta_set(key: str, value: str) -> None:
+    with _write_lock:
+        c = conn()
+        c.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, value))
+        c.commit()
+
+
+def device_normals_get() -> dict[str, dict[str, Any]]:
+    """Learned normals per device (D-40), as stored by the hourly learn."""
+    return {r["mac"]: {**json.loads(r["data"] or "{}"), "updated": r["updated"]}
+            for r in conn().execute("SELECT mac, updated, data FROM device_normals")}
+
+
+def device_normals_put(normals: dict[str, dict[str, Any]], now: float) -> None:
+    """Replace all stored normals."""
+    with _write_lock:
+        c = conn()
+        c.execute("DELETE FROM device_normals")
+        c.executemany("INSERT INTO device_normals(mac, updated, data) VALUES (?, ?, ?)",
+                      [(m, now, json.dumps(n)) for m, n in normals.items()])
+        c.commit()
+
+
+def station_samples_thin(since: float, step: int = 600) -> list[dict[str, Any]]:
+    """About one station reading per device per ``step`` seconds (polls are ~1 minute apart), for learning."""
+    return _rows(conn().execute(
+        "SELECT ts, mac, unit, band, rssi FROM station_samples WHERE ts >= ? AND (CAST(ts AS INTEGER) % ?) < 70",
+        (since, step)))
 
 
 def daily_summary(since_day: str, mac: str | None = None) -> list[dict[str, Any]]:
@@ -923,6 +963,10 @@ def log_issues(current: list[dict[str, Any]], now: float) -> dict[tuple[str, str
         c.execute("DELETE FROM issue_log WHERE resolved_at IS NOT NULL AND resolved_at < ?", (now - 30 * 86400,))
         c.commit()
     return {(r["rule"], r["subject"]): r for r in _rows(conn().execute("SELECT * FROM issue_log"))}
+
+
+def issue_log_open() -> list[dict[str, Any]]:
+    return _rows(conn().execute("SELECT * FROM issue_log WHERE resolved_at IS NULL ORDER BY first_seen DESC"))
 
 
 def resolved_issues(since: float) -> list[dict[str, Any]]:

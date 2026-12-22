@@ -57,6 +57,36 @@
 <p>Many disconnects in a short time. If its signal is good, the device itself is leaving: usually power saving, a driver bug, or the device sleeping.
   If its signal is weak, treat it as a coverage problem.</p>
 
+<p>MeshLens reports each device <b>once</b> for the period, with how many bursts there were. It compares the device with its own last few weeks:
+  when this is its normal, the issue is low and says so. If the bursts start at the same minute past the hour, it says so: that is a timer on the device
+  (an update check or power saving), not the Wi-Fi. Phones and laptops never get this issue for ordinary roaming; see <i>Dropping far more than usual</i>.</p>
+
+<h3 id="issue-dropping_more">Dropping far more than usual</h3>
+<p>Phones, tablets and laptops disconnect all the time as they move around and sleep, so MeshLens learns how often each one usually does (from up to 28
+  days) and only raises this when a day is well above it: at least three times its usual day, above its 9-in-10 level, and at least twice the plain
+  disconnect limit. A new device needs 7 days before it can be judged. Use <i>What happened at…</i> on the device to see one of the bursts.</p>
+
+<h3 id="issue-rough_patches">Rough patches</h3>
+<p>Three or more joins within two minutes: the device couldn't settle on one unit, so it had moments with no connection or a slow one. It happens where
+  two units are both weak. For phones MeshLens only raises it when there are more than usual; the device page shows the hours they usually happen,
+  which tells you the spot in the house.</p>
+
+<h3 id="issue-leftover_listing">Keeps listing devices after they leave</h3>
+<p>A device that moves to another unit without saying goodbye stays in the old unit's list until it times out, sometimes for minutes. Meanwhile client
+  counts are too high and traffic for it can go the wrong way. MeshLens counts the device where it really is.</p>
+
+<h3 id="issue-joined_struggling_unit">Devices joined a struggling unit</h3>
+<p>MeshLens pings every unit once a second. When a unit is losing pings or answering slowly, its link back to the router is in trouble, but it still
+  accepts devices, which then get a poor connection. A closer uplink unit or a cable (Ethernet backhaul) is the lasting fix.</p>
+
+<h3 id="issue-six_ghz_edge">6 GHz doesn't reach</h3>
+<p>6 GHz is fast but short-range and blocked more by walls. Devices at the edge of a unit's 6 GHz (about -72 dBm or weaker) fall back to 2.4 GHz,
+  which is slow and crowded. A unit nearer where they are used is the fix.</p>
+
+<h3 id="issue-moved_unit">Moved to an unusual unit</h3>
+<p>A device that stays put (TV, PC, speaker) has been on a unit it almost never uses for over an hour. Usually its own unit was down or restarted and
+  it hasn't moved back. Restarting the device's Wi-Fi, binding it, or a cable keeps it where it belongs.</p>
+
 <h3 id="issue-weak_signal">Weak signal</h3>
 <p>Signal strength is in dBm, and closer to 0 is stronger: -50 is excellent, -60 good, -70 usable, -80 poor. Below about -70 dBm the link slows down
   and retries a lot. Every wall, floor, mirror, radiator and fish tank in between makes it weaker.</p>
@@ -580,6 +610,24 @@
 
 <h2 id="journey">Device journey</h2>
 <p>One device's day in order: where it joined, when it was kicked or moved, and how long it was offline in between. Click any device name to see it.</p>
+
+<h2 id="device-normal">Normal for this device</h2>
+<p>MeshLens learns each device's own pattern from up to 28 days: how often it usually disconnects, its rough patches and when they happen, which units
+  and bands it uses, its usual signal and the hours it is online. Issues compare the device with this, so a phone that roams as usual is left alone and a
+  TV that has always dropped at :02 is shown as its normal, not as new trouble. <i>How it's used</i> (under Your notes) tells MeshLens whether the device
+  is carried around; leave it on <i>Let MeshLens guess</i> unless the guess is wrong. Wi-Fi 7 phones use one address on Wi-Fi 7 units and the next
+  address on older ones; MeshLens counts them as one device.</p>
+
+<h2 id="device-story">What happened at…</h2>
+<p>Pick a time and MeshLens tells the story of the half hour either side: where the device was, every join and leave, units that kept it listed after
+  it left, falls from 6 GHz to 2.4 GHz, and whether the unit it joined or the internet was struggling at that minute.</p>
+
+<h2 id="weekly-report">Weekly report</h2>
+<p>On the Report page, choose <i>weekly report</i> (or follow <i>This week's report</i> on the Overview). It compares the last 7 days with the 7 before:
+  the network's health, devices doing worse than their own normal, minutes when a mesh unit's link was in trouble, when rough patches happen by hour,
+  and issues that started or cleared. Optionally MeshLens sends the headline to your phone every Monday from 08:07 through Home Assistant: under
+  Settings → Weekly report, give a notify service such as <code>notify.mobile_app_pixel_10_pro</code> (Home Assistant's address and token must be set
+  under Settings → Home Assistant). It is off until you do.</p>
 
 <h2 id="enrichment">Your notes</h2>
 <p>A name, owner, room, type and tags that you set. Your values always win over what MeshLens detects and are never overwritten.</p>

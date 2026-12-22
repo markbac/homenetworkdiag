@@ -267,8 +267,53 @@ function extrasSection(plc, probes) {
   </section>`;
 }
 
+// ---------------------------------------------------------------- weekly report (D-42)
+async function buildWeekly() {
+  $("#rp-print").disabled = true;
+  $("#rp-status").textContent = "Putting the week together…";
+  try {
+    const [w, us] = await Promise.all([api("/api/weekly"), api("/api/units")]);
+    units = us; indexUnits();
+    const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const maxH = Math.max(1, ...w.patch_hours);
+    const bars = w.patch_hours.map((n, h) => `<div class="wk-bar" title="${h}:00 – ${n} rough patch${n === 1 ? "" : "es"}"><span style="height:${Math.round((n / maxH) * 100)}%"></span><i>${h % 3 ? "" : h}</i></div>`).join("");
+    const td = (x, c = "") => `<td class="${c}">${x}</td>`;
+    const table = (head, rows) => rows.length ? `<table class="compact"><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.join("")}</tr>`).join("")}</table>` : '<p class="muted small">Nothing to show.</p>';
+    $("#report").innerHTML = `<section class="card"><h1>This week on your network</h1>
+      <p class="muted small">${esc(day(w.from))} to ${esc(day(w.generated))}, compared with the week before.</p>
+      <p class="lead"><b>${esc(w.headline)}</b></p>
+      ${w.score_now != null ? `<div class="score ${scoreClass(w.score_now)}">${esc(w.score_now)}</div>` : ""}</section>
+    <section class="card"><h2>Devices above their normal</h2>
+      <p class="muted small">Judged against each device's own last four weeks, so a phone that roams as usual isn't here.</p>
+      ${table(["Device", "What", "This week (a day)", "Usual (a day)"], w.above_normal.map((a) => [td(esc(a.name)), td(esc(a.what)), td(esc(a.per_day), "bad"), td(esc(a.usual))]))}</section>
+    <section class="card"><h2>Mesh units</h2>
+      <p class="muted small">Minutes when MeshLens's pings to the unit lost 3 or more of 30, or the slowest were over 150 ms: its link back to the router was in trouble.</p>
+      ${table(["Unit", "Minutes in trouble", "Worst minute", "Restarts"], w.units.map((u) => [td(esc(u.name)), td(`${esc(u.bad_minutes)}${u.minutes ? ` <span class="muted small">(${(100 * u.bad_minutes / u.minutes).toFixed(1)}%)</span>` : ""}`, u.bad_minutes >= 30 ? "bad" : ""), td(`${esc(u.worst_lost)} of 30 lost`), td(esc(u.reboots))]))}</section>
+    <section class="card"><h2>When rough patches happen</h2>
+      <p class="muted small">Every time a device changed units three or more times within two minutes this week, by hour of day. A peak points at a time, and so usually a place, where coverage is thin.</p>
+      <div class="wk-bars">${bars}</div></section>
+    <section class="card"><h2>Lowest health this week</h2>
+      ${table(["Device", "Average health"], w.worst.map((x) => [td(esc(x.name)), td(esc(x.score), scoreClass(x.score))]))}</section>
+    <section class="card"><h2>Issues that started this week</h2>
+      ${(() => { const low = w.new_issues.filter((i) => !["high", "medium"].includes(i.severity)).length;
+        return low ? `<p class="muted small">Plus ${low} low-severity issue${low === 1 ? "" : "s"}; see the Analysis tab.</p>` : ""; })()}
+      ${table(["Issue", "Severity", "First seen"], w.new_issues.filter((i) => ["high", "medium"].includes(i.severity)).map((i) => [td(esc(i.title)), td(esc(i.severity)), td(esc(day(i.first_seen)))]))}
+      <h2>Issues that cleared this week</h2>
+      ${table(["Issue", "Cleared"], w.resolved.map((i) => [td(esc(i.title)), td(esc(day(i.resolved_at)))]))}</section>`;
+    document.title = `MeshLens weekly report ${new Date().toISOString().slice(0, 10)}`;
+    $("#rp-status").textContent = "Ready.";
+    $("#rp-print").disabled = false;
+  } catch (err) {
+    $("#report").innerHTML = err.login
+      ? '<div class="card"><p>You need to log in first. <a href="/">Open MeshLens</a>, log in, then come back to this page.</p></div>'
+      : `<div class="card"><p class="bad">Could not build the weekly report: ${esc(err.message)}</p></div>`;
+    $("#rp-status").textContent = "";
+  }
+}
+
 // ---------------------------------------------------------------- build
 async function build() {
+  if ($("#rp-hours").value === "week") return buildWeekly();
   const hours = +$("#rp-hours").value, which = $("#rp-devs").value;
   $("#rp-print").disabled = true;
   $("#rp-status").textContent = "Collecting everything… (the 30-day period takes a little longer)";
@@ -301,5 +346,6 @@ async function build() {
 document.addEventListener("DOMContentLoaded", () => {
   ["#rp-hours", "#rp-devs", "#rp-low", "#rp-expand"].forEach((s) => $(s).addEventListener("change", build));
   $("#rp-print").onclick = () => window.print();
+  if (new URLSearchParams(location.search).get("week")) $("#rp-hours").value = "week";
   build();
 });

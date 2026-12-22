@@ -325,6 +325,7 @@ async function openDevice(mac) {
       <div>Wi-Fi standard</div><div>${d.wifi_gen ? esc(d.wifi_gen) + (d.wifi_nss ? ` · ${esc(d.wifi_nss)} stream${d.wifi_nss > 1 ? "s" : ""}` : "") + (d.wifi_width ? ` · ${esc(d.wifi_width)} MHz` : "") : '<span class="muted">not seen yet</span>'}</div>
       <div>Last 24 h</div><div>${s.mac ? esc(`${s.kicks} kicks, ${s.roam_attempts} roam attempts, ${s.disconnects} disconnects`) : "no Wi-Fi events"}</div>
     </div>
+    ${typeof deviceNormal === "function" ? deviceNormal(d) : ""}
     ${typeof deviceExtras === "function" ? deviceExtras(d) : ""}
     ${d.issues.length ? "<h3>Issues</h3>" + d.issues.map((i, n) => renderIssue(i, n === 0)).join("") : ""}
     <p><a href="#" id="dev-events-link">Show this device's Wi-Fi events →</a></p>
@@ -341,6 +342,9 @@ async function openDevice(mac) {
       <label>Name <input name="user_name" value="${esc(d.user_name)}"></label>
       <label>Owner <input name="owner" value="${esc(d.owner)}"></label>
       <label>Room <input name="room" value="${esc(d.room)}"></label>
+      <label>How it's used <select name="user_kind">
+        ${[["", `Let MeshLens guess (${USE_LABEL[d.kind_guess] || "not sure"})`], ["mobile", USE_LABEL.mobile], ["fixed", USE_LABEL.fixed], ["gadget", USE_LABEL.gadget]]
+          .map(([v, t]) => `<option value="${v}" ${(d.user_kind || "") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
       <label>Type <input name="user_type" value="${esc(d.user_type)}" placeholder="e.g. gaming PC, console, camera"></label>
       <label>Tags <input name="tags" value="${esc(d.tags)}" placeholder="comma separated"></label>
       <label>Notes <input name="notes" value="${esc(d.notes)}"></label>
@@ -349,6 +353,7 @@ async function openDevice(mac) {
     </form>`;
   $("#drawer").hidden = false;
   deviceGraphs(d.mac, 24);
+  if (typeof wireStory === "function") wireStory(d);
   $("#dev-events-link").onclick = (ev) => { ev.preventDefault(); showDeviceEvents(d.mac); };
   $("#enrich").onsubmit = async (e) => {
     e.preventDefault();
@@ -484,6 +489,9 @@ const SECTIONS = [
     { k: "expected_up_mbps", label: "Your plan's upload (Mbit/s, 0 = unknown)", type: "number" }] },
   { id: "hostpc", title: "This PC as a sensor", help: "hostpc", note: "Uses this PC's Wi-Fi card to survey the air (works while it is not connected) and its network adapter to watch for broadcast floods. Read-only.", fields: [
     { k: "enabled", label: "Use this PC as a sensor", type: "bool" }] },
+  { id: "reports", title: "Weekly report", help: "weekly-report", note: "The weekly report is on the Report page (This week). MeshLens can also send its headline to your phone every Monday morning through Home Assistant (set its address and token under Home Assistant first). Off unless you name a notify service.", fields: [
+    { k: "weekly_notify", label: "Home Assistant notify service (empty = no message)", type: "text" },
+    { k: "link", label: "Address the message opens (e.g. http://meshlens.1lg.uk/report?week=1)", type: "text" }] },
   { id: "analysis", title: "Analysis thresholds", help: "set-analysis", note: "When MeshLens raises an issue. Defaults suit a typical home mesh.", fields: [
     { k: "kick_loop_count", label: "Kick loop: kicks", type: "number" }, { k: "kick_loop_minutes", label: "…within minutes", type: "number" },
     { k: "roam_storm_count", label: "Roam storm: attempts", type: "number" }, { k: "roam_storm_seconds", label: "…within seconds", type: "number" },
