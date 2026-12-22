@@ -203,7 +203,7 @@ def test_report_page_is_served_and_needs_login_for_data(tmp_home):
 
 
 def test_ui_kit_is_served_and_about_shows_the_version(tmp_home):
-    from meshlens import __version__
+    from meshlens import __released__, __version__
 
     async def scenario():
         async with TestClient(TestServer(build_app(FakeEngine(), Auth(tmp_home / "web_auth.json")))) as c:
@@ -211,6 +211,18 @@ def test_ui_kit_is_served_and_about_shows_the_version(tmp_home):
                 assert (await c.get(path)).status == 200
             html = await (await c.get("/")).text()
             assert f'<meta name="nt-app-version" content="{__version__}">' in html and "/static/nt/nt.js" in html
+            assert f'<meta name="nt-app-date" content="{__released__}">' in html and 'id="help-tab"' in html
             # The kit's page layout: header lined up with the page, tabs behind a menu button on phones.
             assert '<body class="nt-shell-page">' in html and 'class="app-head nt-top"' in html and 'class="nt-nav"' in html
     run(scenario())
+
+
+def test_released_date_matches_the_changelog():
+    """About shows meshlens.__released__: it must be the date of this version's heading in CHANGELOG.md."""
+    import re
+    from datetime import datetime
+    from pathlib import Path
+    from meshlens import __released__, __version__
+    text = (Path(__file__).parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = re.search(rf"^## {re.escape(__version__)} — (.+)$", text, re.M).group(1).strip()
+    assert datetime.strptime(heading, "%d %B %Y").date().isoformat() == __released__

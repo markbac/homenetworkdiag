@@ -4,7 +4,7 @@
 
 - **Neutralino look**: the dashboard uses the Neutralino UI kit shared with the other apps. A new header with the
   MeshLens logo, the ◐ **Appearance** button (light or dark, colour, spacing; remembered in that browser) and the Neutralino
-  mark top right, which shows the version. Seafoam colours; tabs and the settings menu are bold with the open one filled in.
+  mark top right, which shows About: the version and its release date, a Help button and *More about this app*. Seafoam colours; tabs and the settings menu are bold with the open one filled in.
   Charts redraw in the new colours when you switch. On a phone the Report and Phone buttons are left out of the header.
   The printable report keeps its own light look.
 - **Page layout** (UI kit 1.2.0): the header lines up with the page in the kit's centred column, and on a phone the tabs
