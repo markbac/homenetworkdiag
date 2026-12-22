@@ -607,6 +607,18 @@ def daily_traffic(since_day: str, mac: str | None = None) -> list[dict[str, Any]
     return _rows(conn().execute(q + " ORDER BY day", args))
 
 
+def meta_get(key: str) -> str | None:
+    row = conn().execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def meta_set(key: str, value: str) -> None:
+    with _write_lock:
+        c = conn()
+        c.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, value))
+        c.commit()
+
+
 def device_normals_get() -> dict[str, dict[str, Any]]:
     """Learned normals per device (D-40), as stored by the hourly learn."""
     return {r["mac"]: {**json.loads(r["data"] or "{}"), "updated": r["updated"]}
@@ -951,6 +963,10 @@ def log_issues(current: list[dict[str, Any]], now: float) -> dict[tuple[str, str
         c.execute("DELETE FROM issue_log WHERE resolved_at IS NOT NULL AND resolved_at < ?", (now - 30 * 86400,))
         c.commit()
     return {(r["rule"], r["subject"]): r for r in _rows(conn().execute("SELECT * FROM issue_log"))}
+
+
+def issue_log_open() -> list[dict[str, Any]]:
+    return _rows(conn().execute("SELECT * FROM issue_log WHERE resolved_at IS NULL ORDER BY first_seen DESC"))
 
 
 def resolved_issues(since: float) -> list[dict[str, Any]]:

@@ -435,6 +435,44 @@ class Engine:
             self._pairs = pairs
         return learned
 
+    def weekly_report(self, now: float | None = None) -> dict[str, Any]:
+        """The weekly report (D-42): last 7 days vs the 7 before, devices above their normal, unit trouble."""
+        import datetime as dt
+        from . import episodes, normals, weekly
+        from .names import display_name
+        now = now or time.time()
+        since = time.mktime((dt.date.fromtimestamp(now) - dt.timedelta(days=13)).timetuple())
+        pairs = self.pairs()
+        daily = normals.canonicalise(db.daily_summary(dt.date.fromtimestamp(since).isoformat()), pairs)
+        joins = normals.canonicalise(db.events(now - 7 * 86400, kinds=["connect"], limit=500000), pairs)
+        patches = {m: [p["from"] for p in ps] for m, ps in episodes.rough_patches(joins).items()}
+        units = db.units()
+        pings = weekly.unit_trouble(db.ping_minutes(now - 7 * 86400), units)
+        reboots: dict[str, int] = {}
+        for e in db.events(now - 7 * 86400, kinds=["unit_reboot"], limit=1000):
+            if e.get("unit"):
+                reboots[e["unit"]] = reboots.get(e["unit"], 0) + 1
+        names = {d["mac"]: display_name(d, d["mac"]) for d in db.devices()}
+        names.update({u["mac"]: u.get("alias") or u.get("model") or u["mac"] for u in units})
+        log = db.resolved_issues(now - 7 * 86400) + [
+            r for r in db.issue_log_open() if r.get("first_seen", 0) >= now - 7 * 86400]
+        return weekly.weekly(daily, log, db.device_normals_get(), patches, pings, reboots, names, now)
+
+    def send_weekly_if_due(self, now: float | None = None) -> bool:
+        """Send the weekly headline to the phone through Home Assistant, once per week (off unless configured)."""
+        from . import weekly
+        now = now or time.time()
+        rc, ha = self.cfg.reports, self.cfg.homeassistant
+        if not rc.weekly_notify or not ha.url or not weekly.due(now, db.meta_get("weekly_sent")):
+            return False
+        token = secrets.get_secret(secrets.SERVICE_KINDS["homeassistant"], secrets.service_ident("homeassistant", self.cfg))
+        if not token:
+            return False
+        w = self.weekly_report(now)
+        weekly.send(rc.weekly_notify, ha.url, token, "MeshLens this week", w["headline"], rc.link)
+        db.meta_set("weekly_sent", weekly.week_key(now))
+        return True
+
     def pairs(self) -> dict[str, str]:
         """Paired addresses (alias -> canonical), from the last learn."""
         p = getattr(self, "_pairs", None)
@@ -535,6 +573,10 @@ class Engine:
                         self.learn_normals()
                     except Exception:
                         log.exception("learning device normals failed")
+                    try:
+                        self.send_weekly_if_due()
+                    except Exception:
+                        log.exception("weekly message failed")
                     db.prune(self.cfg.retention.raw_days, self.cfg.retention.summary_days)
                     jsonl.prune(self.root, self.cfg.retention.raw_days)
                     last_prune = time.time()

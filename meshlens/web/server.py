@@ -103,6 +103,7 @@ def build_app(engine: Engine, auth: Auth) -> web.Application:
     r.add_get("/api/export", export_get)
     r.add_get("/api/devices/{mac}/graphs", device_graphs)
     r.add_get("/api/devices/{mac}/story", device_story)
+    r.add_get("/api/weekly", weekly_get)
     r.add_get("/manifest.webmanifest", manifest)
     r.add_get("/icon-{size:(180|192|512)}.png", icon)
     r.add_post("/api/update/install", update_install)
@@ -670,6 +671,10 @@ def _story(engine: Any, mac: str, at: float, span: float) -> dict[str, Any]:
                       db.units(), display_name(db.device(canon), canon))
     out["addresses"] = macs
     return out
+
+
+async def weekly_get(request: web.Request) -> web.Response:
+    return web.json_response(await asyncio.to_thread(request.app[ENGINE].weekly_report))
 
 
 async def device_story(request: web.Request) -> web.Response:

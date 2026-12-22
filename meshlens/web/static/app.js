@@ -489,6 +489,9 @@ const SECTIONS = [
     { k: "expected_up_mbps", label: "Your plan's upload (Mbit/s, 0 = unknown)", type: "number" }] },
   { id: "hostpc", title: "This PC as a sensor", help: "hostpc", note: "Uses this PC's Wi-Fi card to survey the air (works while it is not connected) and its network adapter to watch for broadcast floods. Read-only.", fields: [
     { k: "enabled", label: "Use this PC as a sensor", type: "bool" }] },
+  { id: "reports", title: "Weekly report", help: "weekly-report", note: "The weekly report is on the Report page (This week). MeshLens can also send its headline to your phone every Monday morning through Home Assistant (set its address and token under Home Assistant first). Off unless you name a notify service.", fields: [
+    { k: "weekly_notify", label: "Home Assistant notify service (empty = no message)", type: "text" },
+    { k: "link", label: "Address the message opens (e.g. http://meshlens.1lg.uk/report?week=1)", type: "text" }] },
   { id: "analysis", title: "Analysis thresholds", help: "set-analysis", note: "When MeshLens raises an issue. Defaults suit a typical home mesh.", fields: [
     { k: "kick_loop_count", label: "Kick loop: kicks", type: "number" }, { k: "kick_loop_minutes", label: "…within minutes", type: "number" },
     { k: "roam_storm_count", label: "Roam storm: attempts", type: "number" }, { k: "roam_storm_seconds", label: "…within seconds", type: "number" },

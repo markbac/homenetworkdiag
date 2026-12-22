@@ -215,6 +215,14 @@ class AnalysisConfig:
 
 
 @dataclass
+class ReportsConfig:
+    """Weekly report (D-42). The phone message is off unless a Home Assistant notify service is named."""
+
+    weekly_notify: str = ""         # e.g. notify.mobile_app_pixel_10_pro; uses the Home Assistant URL and token
+    link: str = ""                  # address to open from the message, e.g. http://meshlens.1lg.uk/report?week=1
+
+
+@dataclass
 class Config:
     router: RouterConfig = field(default_factory=RouterConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
@@ -231,6 +239,7 @@ class Config:
     monitor: MonitorConfig = field(default_factory=MonitorConfig)
     updates: UpdateConfig = field(default_factory=UpdateConfig)
     hostpc: HostConfig = field(default_factory=HostConfig)
+    reports: ReportsConfig = field(default_factory=ReportsConfig)
 
     @property
     def path(self) -> Path:
@@ -313,6 +322,11 @@ def validate(cfg: Config) -> list[str]:
         errs.append("speed test length must be 3-60 seconds")
     if cfg.monitor.speedtest_server and not cfg.monitor.speedtest_server.startswith("https://"):
         errs.append("speed test server must start with https://")
+    wn = cfg.reports.weekly_notify.strip()
+    if wn and not (wn.startswith("notify.") and len(wn) > 7):
+        errs.append("weekly message: give a Home Assistant notify service, e.g. notify.mobile_app_pixel_10_pro")
+    if wn and not cfg.homeassistant.url:
+        errs.append("weekly message: set the Home Assistant address and token first")
     for d in cfg.devices:
         # A named device with no address yet is kept but not polled (switches.py skips it).
         if not d.host and not d.name:
