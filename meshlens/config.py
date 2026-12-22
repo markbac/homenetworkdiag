@@ -314,8 +314,9 @@ def validate(cfg: Config) -> list[str]:
     if cfg.monitor.speedtest_server and not cfg.monitor.speedtest_server.startswith("https://"):
         errs.append("speed test server must start with https://")
     for d in cfg.devices:
-        if not d.host:
-            errs.append(f"device '{d.name or '?'}' needs an address")
+        # A named device with no address yet is kept but not polled (switches.py skips it).
+        if not d.host and not d.name:
+            errs.append("a device needs a name or an address")
         if d.kind not in DEVICE_KINDS:
             errs.append(f"device '{d.name or d.host}': unknown kind '{d.kind}'")
     return errs

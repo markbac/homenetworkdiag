@@ -142,7 +142,13 @@ def test_config_round_trip_and_validation(tmp_home):
     assert config.load().devices[0].kind == "tplink_easy_smart"
     bad = config.from_dict({"network": {"subnets": "10.0.10.0/23, nonsense"}, "devices": [{"kind": "x"}]})
     errs = " ".join(config.validate(bad))
-    assert "nonsense" in errs and "needs an address" in errs and "unknown kind" in errs
+    assert "nonsense" in errs and "needs a name or an address" in errs and "unknown kind" in errs
+
+
+def test_named_device_without_address_still_saves():
+    # A switch whose address isn't known yet (TL-SG608E on 16 Dec) must not block saving other settings.
+    cfg = config.from_dict({"devices": [{"name": "TL-SG608E", "kind": "tplink_easy_smart", "host": ""}]})
+    assert config.validate(cfg) == []
 
 
 def test_unit_score_not_zeroed_by_many_mass_drops():
