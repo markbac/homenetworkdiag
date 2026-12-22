@@ -127,6 +127,15 @@ async def report_page(request: web.Request) -> web.FileResponse:
     return web.FileResponse(STATIC / "report.html")
 
 
+CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; "
+
+
+def frame_ancestors_policy(allowed: list[str]) -> str:
+    """D-43: no page may frame MeshLens unless listed (e.g. a wall board); the list never widens anything else."""
+    origins = [a.strip().rstrip("/") for a in allowed if a and a.strip()]
+    return "frame-ancestors " + (" ".join(["'self'", *origins]) if origins else "'none'")
+
+
 @web.middleware
 async def _security(request: web.Request, handler):
     path = request.path
@@ -137,9 +146,10 @@ async def _security(request: web.Request, handler):
         return web.json_response({"error": "JSON body required"}, status=415)
     resp = await handler(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
-    resp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    resp.headers["Content-Security-Policy"] = CSP + frame_ancestors_policy(request.app[ENGINE].cfg.web.frame_ancestors)
+    if not request.app[ENGINE].cfg.web.frame_ancestors:
+        resp.headers["X-Frame-Options"] = "DENY"   # for old browsers; it can't list allowed pages, so only when none are
     if path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     elif path in ("/", "/report") or path.startswith("/static/"):

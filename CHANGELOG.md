@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Show MeshLens on a wall board**: Settings → Web interface → *Pages allowed to show MeshLens inside them*. List the board's
+  address (e.g. `http://board.example.uk`) and it can show MeshLens as one of its screens. Empty (the default) keeps every
+  other page from framing MeshLens.
 - **Neutralino look**: the dashboard uses the Neutralino UI kit shared with the other apps. A new header with the
   MeshLens logo, the ◐ **Appearance** button (light or dark, colour, spacing; remembered in that browser) and the Neutralino
   mark top right, which shows About: the version and its release date, a Help button and *More about this app*. Seafoam colours; tabs and the settings menu are bold with the open one filled in.
