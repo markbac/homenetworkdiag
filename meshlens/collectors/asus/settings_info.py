@@ -58,6 +58,8 @@ ADMIN_KEYS: list[tuple[str, str, Any, str]] = [
     ("sshd_enable", "SSH", {"0": "off", "1": "LAN only", "2": "LAN and internet"}, "MeshLens needs LAN only."),
     ("sshd_port", "SSH port", None, ""),
     ("time_zone_x", "Time zone", None, ""),
+    ("reboot_schedule_enable", "Scheduled reboot", ON_OFF, "MeshLens treats restarts at this time as expected."),
+    ("reboot_schedule", "Reboot schedule (days from Sunday, then HHMM)", None, ""),
 ]
 
 

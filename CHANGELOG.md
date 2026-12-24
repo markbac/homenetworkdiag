@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Restarts sorted by cause**: restarts at the reboot schedule (read from the units, or learned after three weeks), during firmware
+  updates or after a restart request are expected and no longer raise issues. Restarts nothing explains are reported as *restarted
+  unexpectedly*, with how many there were in the last 30 days.
 - **Cleaner latency findings**: minutes when MeshLens's own scans or full router poll run are left out, and an internet spike only
   counts against your ISP when the router answered normally in the same minute. Slow minutes on the way to the router are reported as
   *Lag between the MeshLens server and the router*, naming the mesh unit that stayed fast (the delay is past it).
