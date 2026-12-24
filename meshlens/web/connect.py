@@ -17,7 +17,7 @@ log = logging.getLogger("meshlens.connect")
 MDNS_NAME = "meshlens"
 
 
-def lan_address(router: str = "10.0.10.1") -> str | None:
+def lan_address(router: str) -> str | None:
     """The local address used to reach the router (no packet is sent)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:

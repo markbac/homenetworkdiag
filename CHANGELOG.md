@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Works on any network from the first start**: the router and subnet start as those of the network MeshLens is on, instead of fixed
+  addresses. Saved settings are not changed. `deploy.ps1` takes any host (`-HostName`, or set `MESHLENS_HOST`).
 - **Phone messages through Home Assistant** (Settings → Phone messages, all off by default): a daily summary from 08:07 with the health
   score and top three problems, and alerts when a mesh unit or a device you watch stops answering, or a watched device is far slower
   than usual. No alerts from 22:00 to 07:30.

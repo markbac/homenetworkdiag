@@ -32,7 +32,7 @@ It is a **tray app started when needed** with a **web control interface** in the
 MeshLens can also run headless on a Linux Docker host on the same LAN (no tray). From this repository on Windows:
 
 ```powershell
-.\deploy\deploy.ps1 -Ref main             # deploy main to the default host
+.\deploy\deploy.ps1 -Ref main             # deploy main; set MESHLENS_HOST or add -HostName user@docker-host
 .\deploy\deploy.ps1                       # deploy the working tree, uncommitted changes included
 .\deploy\deploy.ps1 -Ref main -HostName <address>
 ```
