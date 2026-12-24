@@ -79,3 +79,40 @@ def test_only_unexpected_restarts_raise_issues():
     assert mesh["title"] == "4 mesh units restarted together" and mesh["severity"] == "medium"
     assert ("unit_restarted", "u-main") not in out                             # only its scheduled restarts
     assert ("unit_restarted", "u-ff") not in out                               # 5 Dec is over a week ago
+
+
+def _drop(unit, t, minutes=1):
+    return {"rule": "mass_drop", "severity": "high", "scope": "unit", "subject": unit, "title": f"Many devices dropped off {unit}",
+            "evidence": "4 devices disconnected within a minute.", "cause": "c", "fixes": ["f"], "from": t, "to": t + 60 * minutes,
+            "hidden": False, "devices": ["d1", "d2"]}
+
+
+def test_issues_at_an_expected_restart_become_info():
+    rs, fw, req = live_like()
+    info = reboots.classify(rs, [], fw, req)
+    unit_of = {u: u for u in UNITS}
+    sched = _drop("u-spare", at(20, 3, 1))           # the Sunday 03:00 restart
+    fwd = _drop("u-office", at(17, 2, 33))          # Office's firmware update
+    other_unit = _drop("u-ff", at(17, 2, 33))       # First Floor didn't restart then, and the mesh didn't either
+    long_one = _drop("u-spare", at(20, 1, 0), minutes=180)
+    issues = [sched, fwd, other_unit, long_one]
+    reboots.tie_issues(issues, info, unit_of, NAMES)
+    assert sched["severity"] == "info" and "The mesh restarted at 03:00 (the scheduled restart)" in sched["evidence"]
+    assert fwd["severity"] == "info" and "Office restarted at 02:32 (a firmware update)" in fwd["evidence"]
+    assert other_unit["severity"] == "high" and "restart" not in other_unit
+    assert long_one["severity"] == "high" and "restart" not in long_one
+
+
+def test_an_unexpected_restart_and_its_drops_are_one_insight():
+    from meshlens import insights
+    rs, fw, req = live_like()
+    info = reboots.classify(rs, [], fw, req)
+    issues = restart_issues(info, NAMES, now=at(21, 12, 0))
+    drop = _drop("u-office", at(19, 2, 33))
+    issues.append(drop)
+    reboots.tie_issues(issues, info, {u: u for u in UNITS}, NAMES)
+    assert drop["severity"] == "high" and drop["restart"] == "unexpected-u-office"
+    ins = insights.build(issues, [{"mac": u} for u in UNITS], now=at(21, 12, 0))
+    office = next(x for x in ins if x["key"] == "restart:unexpected-u-office")
+    assert office["title"] == "Office restarted unexpectedly, with 1 problem at the same time"
+    assert office["severity"] == "high" and len(office["issues"]) == 2

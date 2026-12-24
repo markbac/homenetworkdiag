@@ -13,8 +13,13 @@ DEVICE_RULES = {"flapping", "rough_patches", "join_failures", "kick_loop", "roam
                 "slow_link", "dropping_more", "moved_unit", "outdoor_wander", "stuck_on_24", "device_loss", "speed_drop"}
 
 
+RESTART_RULES = {"unit_restarted", "mesh_restart"}
+
+
 def _key(i: dict[str, Any], unit: str | None) -> str:
     rule = i["rule"]
+    if i.get("restart"):           # an unexpected restart and what it caused at the time (D-51)
+        return f"restart:{i['restart']}"
     if rule in LINK_RULES and unit:
         return f"link:{unit}"
     if rule in RADIO_RULES and unit:
@@ -34,6 +39,12 @@ def _words(key: str, issues: list[dict[str, Any]], units: dict[str, dict[str, An
     if len(rules) == 1:
         return own
     kind, _, rest = key.partition(":")
+    if kind == "restart":
+        r = next((i for i in issues if i["rule"] in RESTART_RULES), None)
+        if r:
+            n = sum(1 for i in issues if i["rule"] not in RESTART_RULES)
+            return (r["title"] + (f", with {n} {'problem' if n == 1 else 'problems'} at the same time" if n else ""),
+                    r["cause"], (r["fixes"] or [""])[0])
     if kind == "link":
         u = units.get(rest) or {}
         name = u.get("alias") or u.get("model") or rest
