@@ -22,7 +22,9 @@ SETTINGS_KEYS = (
        "vts_enable_x", "dhcp_start", "dhcp_end", "dhcp_lease", "wan0_proto", "wan0_state_t", "wan0_ipaddr",
        "sshd_enable", "sshd_port", "time_zone_x",
        # QoS (bufferbloat) and firmware-update state
-       "qos_enable", "qos_type", "qos_obw", "qos_ibw", "bwdpi_db_enable", "webs_state_flag", "webs_state_info"]
+       "qos_enable", "qos_type", "qos_obw", "qos_ibw", "bwdpi_db_enable", "webs_state_flag", "webs_state_info",
+       # scheduled reboot: on/off and seven day flags from Sunday + HHMM (D-50)
+       "reboot_schedule_enable", "reboot_schedule"]
 )
 
 TA_DB = "/jffs/.sys/TrafficAnalyzer/TrafficAnalyzer.db"   # ASUS Traffic Analyzer statistics (when the user enables it)

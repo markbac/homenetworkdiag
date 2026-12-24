@@ -930,6 +930,16 @@ def throughput_counters(since: float, wan_ifaces: Iterable[str] = ()) -> list[di
            ORDER BY ts""", (since, *wan)))
 
 
+def unit_restarts(since: float) -> list[dict[str, Any]]:
+    """Each time a unit's uptime went down (D-50): ``unit``, ``boot`` (sample time minus the new uptime), ``seen``."""
+    rows = conn().execute(
+        """SELECT unit, ts, uptime_s FROM (
+             SELECT unit, ts, uptime_s, LAG(uptime_s) OVER (PARTITION BY unit ORDER BY ts) AS prev
+             FROM unit_samples WHERE ts >= ? AND uptime_s IS NOT NULL)
+           WHERE uptime_s < prev - 60 ORDER BY ts""", (since,)).fetchall()
+    return [{"unit": r[0], "boot": r[1] - r[2], "seen": r[1]} for r in rows]
+
+
 def radio_counters_since(since: float) -> list[dict[str, Any]]:
     """Raw frame counters per radio (MediaTek units), for error rates over a recent window (D-48)."""
     out = []

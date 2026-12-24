@@ -423,7 +423,10 @@
 <h3 id="issue-conntrack_full">Connection table nearly full</h3><p>New connections will fail. A device opening huge numbers of connections
   (file sharing, a misbehaving camera) is the usual cause.</p>
 <h3 id="issue-unit_storage_full">Storage full</h3><p>Logs or settings can't be written. A restart clears temporary storage.</p>
-<h3 id="issue-unit_restarted">Unit restarted</h3><p>Its uptime went back to zero. Unplanned restarts point at power, heat, memory or firmware.</p>
+<h3 id="issue-unit_restarted">Unit restarted unexpectedly</h3><p>Its uptime went back to zero at a time nothing explains. MeshLens
+  sorts every restart of the last five weeks: at the reboot schedule (read from the units, or learned from three or more weeks of
+  restarts at the same time), during a firmware update, after a restart request, or with most of the mesh. Those are expected and
+  raise nothing. The rest point at power (a loose plug, a shared extension lead, a failing adapter), heat, or the firmware crashing.</p>
 <h3 id="issue-radar_dfs">Radar forced 5 GHz off its channel</h3>
 <p>5 GHz channels 52-144 are DFS channels, shared with weather and other radar. When a unit detects radar it must leave the channel
   immediately and listen on the new one for a minute before transmitting, so every 5 GHz device on that unit drops or stalls, and a
@@ -466,8 +469,8 @@
 <h3 id="issue-outdoor_wander">Keeps joining the outdoor unit</h3>
 <p>An indoor device that sometimes picks the outdoor unit, at a weak signal through the walls, and then drops back. Bind it to an
   indoor unit or use a cable.</p>
-<h3 id="issue-mesh_restart">Mesh units restarted together</h3><p>Several units restarting within the same half hour at night is an
-  automatic firmware update or scheduled reboot; during the day it points at a settings change or a power cut.</p>
+<h3 id="issue-mesh_restart">Mesh units restarted together</h3><p>Three or more units restarted within 45 minutes, not at the
+  reboot schedule and not for a firmware update. That points at a settings change on the main router or a power cut.</p>
 <h3 id="issue-suspect_name">Probably not an ASUS device</h3><p>The router guessed an ASUS product name from the address prefix of
   another maker's chip. Give the device a proper name.</p>
 <h3 id="issue-probe_new">New probe found</h3><p>Pair it on Router → Probes.</p>

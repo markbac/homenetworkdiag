@@ -159,6 +159,54 @@ def _join(xs: list[str]) -> str:
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
+
+def restart_issues(rinfo: dict[str, Any], names: dict[str, str], now: float) -> list[dict[str, Any]]:
+    """Unexpected restarts of the last 7 days, per unit and mesh-wide (D-50). Scheduled restarts, firmware updates
+    and requested restarts are expected and raise nothing."""
+    from .reboots import describe
+    out: list[dict[str, Any]] = []
+    sched = describe(rinfo.get("schedule") or [])
+    week = [r for r in rinfo["restarts"] if now - r["boot"] <= 7 * 86400]
+    month = [r for r in rinfo["restarts"] if now - r["boot"] <= 30 * 86400]
+    expected = ("not at the scheduled restart (" + sched + ")" if sched else "not at a regular weekly time") + \
+        ", with no firmware update or restart request around it"
+    by_unit: dict[str, list[float]] = defaultdict(list)
+    for r in week:
+        if r["cause"] == "unexpected":
+            by_unit[r["unit"]].append(r["boot"])
+    for unit, boots in by_unit.items():
+        n30 = sum(1 for r in month if r["unit"] == unit and r["cause"] == "unexpected")
+        name = names.get(unit, unit)
+        out.append(_issue(
+            "unit_restarted", "medium" if len(boots) > 1 or n30 >= 3 else "low", "unit", unit,
+            f"{name} restarted unexpectedly" + (f" {len(boots)} times" if len(boots) > 1 else ""),
+            "Restarted at " + ", ".join(_hm(t) for t in boots[-5:]) + f", {expected}."
+            + (f" {n30} unexpected restarts in the last 30 days." if n30 > len(boots) else ""),
+            "A restart drops every device on the unit for a minute or two. One nobody asked for points at its power "
+            "(a loose plug, a shared extension lead, a failing adapter), heat, or the firmware crashing.",
+            ["Check its power: plug it straight into a wall socket, and try another power adapter if it keeps happening.",
+             "Give it space and airflow; check its temperature on the Router tab.",
+             "If it keeps restarting at the same time of night, look for a firmware update or schedule in the ASUS app."],
+            boots[0], boots[-1], count=len(boots)))
+    groups: list[list[dict[str, Any]]] = []
+    for r in sorted((r for r in week if r["cause"] == "mesh"), key=lambda r: r["boot"]):
+        if groups and r["boot"] - groups[-1][0]["boot"] <= 2700:
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    for g in groups:
+        t0, t1 = g[0]["boot"], g[-1]["boot"]
+        out.append(_issue(
+            "mesh_restart", "medium", "network", f"mesh-restart-{int(t0)}",
+            f"{len({r['unit'] for r in g})} mesh units restarted together",
+            f"Between {_hm(t0)} and {_hm(t1)}: " + ", ".join(f"{names.get(r['unit'], r['unit'])} "
+                                                             f"{time.strftime('%H:%M', time.localtime(r['boot']))}" for r in g)
+            + f", {expected}.",
+            "Every unit restarting together points at the main router (a settings change that restarts the mesh) or a "
+            "power cut.",
+            ["Check whether someone changed settings then, and whether the power dipped."], t0, t1, count=len(g)))
+    return out
+
 def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
 
@@ -408,9 +456,11 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
     for r in us:
         if r.get("uptime_s") is not None:
             per_u[r["unit"]].append((r["ts"], r["uptime_s"]))
+    rinfo = net.get("restarts")     # restarts sorted by cause over five weeks (D-50); replaces the rules below
     for unit, ups in per_u.items():
         ups.sort()
-        all_restarts += [(t, unit) for (t0, u0), (t, u) in zip(ups, ups[1:]) if u < u0]
+        if rinfo is None:
+            all_restarts += [(t, unit) for (t0, u0), (t, u) in zip(ups, ups[1:]) if u < u0]
     all_restarts.sort()
     grouped: set[tuple[float, str]] = set()
     i = 0
@@ -486,7 +536,8 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
                         f"{label}: {last[k]}% used.", "When it fills, logs and settings can't be written.",
                         ["Restart the unit (clears /tmp); if /jffs stays full, check add-on scripts."]))
             ups = [(r["ts"], r["uptime_s"]) for r in rs if r.get("uptime_s") is not None]
-            restarts = [t for (t0, u0), (t, u) in zip(ups, ups[1:]) if u < u0 and (t, unit) not in grouped]
+            restarts = [t for (t0, u0), (t, u) in zip(ups, ups[1:])
+                        if u < u0 and (t, unit) not in grouped] if rinfo is None else []
             if restarts:
                 out.append(_issue(
                     "unit_restarted", "medium" if len(restarts) > 1 else "info", "unit", unit,
@@ -496,6 +547,9 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
                     "heat, firmware or memory problems.",
                     ["If you didn't restart it, check its power supply and temperature, and update the firmware."],
                     restarts[0], restarts[-1], count=len(restarts)))
+
+    if rinfo is not None:
+        out += restart_issues(rinfo, names, now)
 
     # ------------------------------------------------ radar, channel changes, wired links, internet reconnects
     uev = net.get("unit_events") or []

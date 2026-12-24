@@ -162,7 +162,8 @@ class Engine:
                "inet_hour": db.device_traffic_totals(now - 3600), "switch_ports": switches.series(db.switch_ports_since(since), {})["ports"],
                "dns_usage": db.dns_usage(now), "router_ip": self.cfg.router.host, "pihole_ip": urlsplit(self.cfg.pihole.url).hostname,
                "switch_status": dict(self.switches.status.get("sources") or {}),
-               "radio_recent": analysis.radio_recent(db.radio_counters_since(now - analysis.RADIO_WINDOW_H * 3600))}
+               "radio_recent": analysis.radio_recent(db.radio_counters_since(now - analysis.RADIO_WINDOW_H * 3600)),
+               "restarts": self.restarts(now)}
         res = analysis.analyse(db.events(since, limit=200000), db.station_samples_since(since), db.latest_radio(),
                                db.units(), db.devices(), db.latest_settings(), self.cfg.analysis, now, net=net,
                                hidden=[(h["rule"], h["subject"]) for h in db.hidden_issues()],
@@ -512,6 +513,19 @@ class Engine:
         weekly.send(rc.weekly_notify, ha.url, token, "MeshLens this week", w["headline"], rc.link)
         db.meta_set("weekly_sent", weekly.week_key(now))
         return True
+
+    def restarts(self, now: float | None = None) -> dict[str, Any]:
+        """Unit restarts of the last 5 weeks, each with its cause (D-50)."""
+        from . import reboots
+        now = now or time.time()
+        since = now - 35 * 86400
+        units = db.units()
+        sched: list[int] = []
+        for st in db.latest_settings().values():
+            sched += [m for m in reboots.parse_schedule(st.get("reboot_schedule_enable"), st.get("reboot_schedule"))
+                      if m not in sched]
+        requested = [(e["ts"], e["unit"]) for e in db.events(since, kinds=["unit_reboot"], limit=5000) if e.get("unit")]
+        return reboots.classify(db.unit_restarts(since), sched, reboots.firmware_changes(db.changes(since), units), requested)
 
     def pairs(self) -> dict[str, str]:
         """Paired addresses (alias -> canonical), from the last learn."""
