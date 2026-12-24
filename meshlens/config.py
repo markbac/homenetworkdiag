@@ -90,6 +90,7 @@ class NetworkConfig:
     subnets: list[str] = field(default_factory=lambda: [this_network()[1]])
     exclude: list[str] = field(default_factory=list)       # addresses or ranges never to scan
     dns_servers: list[str] = field(default_factory=list)   # empty = use the router's
+    dhcp_servers: list[str] = field(default_factory=list)  # besides the router, e.g. Pi-hole when it hands out addresses
 
 
 @dataclass
@@ -185,6 +186,7 @@ class MonitorConfig:
     include_nodes: bool = True
     include_isp_hop: bool = False      # first ISP router (tracert-style); routers answer at low priority, so noisy
     include_watched: bool = True       # watched devices with an address
+    dns_checks: bool = True            # time a lookup at each DNS server every 15 seconds
     speedtest_hours: float = 6.0       # 0 = only on demand (test from this PC)
     router_speedtest: bool = False     # run Ookla on the router; switching it on accepts Ookla's licence and GDPR terms
     router_speedtest_hours: float = 12.0
@@ -336,7 +338,7 @@ def validate(cfg: Config) -> list[str]:
             ipaddress.ip_network(s, strict=False)
         except ValueError:
             errs.append(f"'{s}' is not a subnet (use e.g. 192.168.1.0/24)")
-    for s in cfg.network.exclude + cfg.network.dns_servers:
+    for s in cfg.network.exclude + cfg.network.dns_servers + cfg.network.dhcp_servers:
         try:
             ipaddress.ip_network(s, strict=False)
         except ValueError:

@@ -177,7 +177,7 @@ def latency_series(pings: list[dict[str, Any]]) -> dict[str, Any]:
     label: dict[str, str] = {}
     loss: dict[int, list[int]] = defaultdict(lambda: [0, 0])
     for p in pings:
-        if p.get("kind") == "isp":
+        if p.get("kind") in ("isp", "dns", "dns_public"):
             continue
         label[p["target"]] = p.get("label") or p["target"]     # latest name wins (units get renamed)
         if p.get("avg_ms") is not None:
@@ -187,6 +187,28 @@ def latency_series(pings: list[dict[str, Any]]) -> dict[str, Any]:
             loss[int(p["ts"])][1] += p["sent"] or 0
     avg = {label[t]: pts for t, pts in by_target.items()}
     return {"avg": avg, "loss_pct": [[t, round(100 * l / s, 1)] for t, (l, s) in sorted(loss.items()) if s]}
+
+
+def dns_series(pings: list[dict[str, Any]]) -> dict[str, list[list[float]]]:
+    out: dict[str, list[list[float]]] = defaultdict(list)
+    for p in pings:
+        if p.get("kind") in ("dns", "dns_public") and p.get("avg_ms") is not None:
+            out[p["label"].removeprefix("DNS: ")].append([p["ts"], p["avg_ms"]])
+    return dict(out)
+
+
+def dns_use(top: list[dict[str, Any]], totals: list[dict[str, Any]], devices: dict[str, dict[str, Any]], router_ip: str,
+            limit: int = 15) -> dict[str, Any]:
+    """Lookups per device and the share blocked, from Pi-hole."""
+    from .names import display_name
+    known = {router_ip: "Router (for devices that ask it)", "127.0.0.1": "Pi-hole itself"}
+    counted = sum(t["queries"] for t in top)
+    queries, blocked = sum(t["queries"] or 0 for t in totals), sum(t["blocked"] or 0 for t in totals)
+    rows = [{"mac": t["mac"], "ip": t["ip"], "queries": t["queries"], "share_pct": round(100 * t["queries"] / counted, 1),
+             "name": known.get(t["ip"]) or display_name(devices.get(t["mac"]) or {}, t["ip"])}
+            for t in top]
+    return {"rows": rows[:limit], "queries": queries, "blocked_pct": round(100 * blocked / queries, 1) if queries else None,
+            "via_router_pct": next((r["share_pct"] for r in rows if r["ip"] == router_ip), 0)}
 
 
 def latency_heatmap(pings: list[dict[str, Any]]) -> dict[str, Any]:
@@ -303,6 +325,7 @@ def thin(g: Any, n: int = MAX_POINTS, key: str = "") -> Any:
 
 
 def collect(hours: float) -> dict[str, Any]:
+    from . import config
     from .store import db
     now = time.time()
     since = now - hours * 3600
@@ -326,6 +349,8 @@ def collect(hours: float) -> dict[str, Any]:
         "switches": switch_series(db.switch_ports_since(since), devs),
         "radio_errors": radio_errors(db.radio_samples_since(since), names),
         "latency": latency_series(pings),
+        "dns": dns_series(pings),
+        "dns_use": dns_use(db.dns_top(since), db.dns_totals(since), devs, config.load().router.host),
         "heatmap": latency_heatmap(db.ping_minutes(now - 7 * 86400)),
         "powerline": powerline_series(db.plc_rate_history(since), db.plc_adapters()),
         "lan_noise": lan_noise(db.host_lan_since(since)),
@@ -385,6 +410,7 @@ def device(mac: str, hours: float) -> dict[str, Any]:
             "internet": inet, "lan": lan,
             "apps": [{k: a[k] for k in ("app", "category", "bytes_in", "bytes_out")} for a in db.app_traffic(since, mac)[:15]],
             "spans": spans, "events": events_per_bucket(db.events(since, mac=mac, limit=100000), since, max(300, bucket_size(hours))),
+            "dns": [[r["ts"], r["queries"]] for r in db.dns_history(since, mac)],
             "ping": ping, "daily": daily}
 
 

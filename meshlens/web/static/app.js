@@ -455,17 +455,18 @@ const SECTIONS = [
   { id: "changes", title: "Changes you made", help: "changes", note: "Mark a change and MeshLens compares the hours before and after it.", custom: (el) => renderChanges(el) },
   { id: "hidden", title: "Hidden issues", help: "hide-issues", note: "Issues you chose to hide. They are still checked, but not counted.", custom: (el) => renderHiddenIssues(el) },
   { id: "dashboard", title: "Dashboard login", help: "set-dashboard", custom: renderDashboard },
-  { id: "network", title: "Network", help: "set-network", note: "Your home network. Discovery (coming) scans only these subnets.", fields: [
+  { id: "network", title: "Network", help: "set-network", note: "Your home network. Discovery scans only these subnets.", fields: [
     { k: "subnets", label: "Subnets (one per line)", type: "list", hint: "e.g. 192.168.1.0/24" },
     { k: "exclude", label: "Never scan these addresses or ranges (one per line)", type: "list" },
-    { k: "dns_servers", label: "DNS servers to test (one per line; empty = the router)", type: "list" }] },
+    { k: "dns_servers", label: "DNS servers to test (one per line; empty = the router)", type: "list" },
+    { k: "dhcp_servers", label: "Other DHCP servers you run (one per line)", type: "list", hint: "e.g. your Pi-hole, if it hands out addresses instead of the router" }] },
   { id: "router", title: "ASUS router", help: "set-router", secretLabel: "SSH password", note: "MeshLens only runs read-only commands. Nodes are found automatically from the router's mesh list. If you turn on ASUS Traffic Analyzer (Traffic Analyzer → Statistic in the router's web page), MeshLens also reads its per-app totals; MeshLens never turns it on (see Help: Traffic Analyzer).", fields: [
     { k: "host", label: "Router address", type: "text" }, { k: "port", label: "SSH port", type: "number" },
     { k: "username", label: "Username", type: "text" },
     { k: "poll_seconds", label: "Quick poll every (seconds)", type: "number", hint: "clients, signal, radio health, new log lines" },
     { k: "full_poll_seconds", label: "Full poll every (seconds)", type: "number", hint: "settings, leases, device names" },
     { k: "timeout_seconds", label: "SSH timeout (seconds)", type: "number" }] },
-  { id: "pihole", title: "Pi-hole", help: "set-pihole", test: true, secretLabel: "App password (v6) or API token (v5)", note: "Read-only: DNS queries per device, blocked domains. The collector itself is still to come; you can store and test the login now.", fields: [
+  { id: "pihole", title: "Pi-hole", help: "set-pihole", test: true, secretLabel: "App password (v6) or API token (v5)", note: "Read-only: how many DNS lookups each device makes and how many are blocked, every 5 minutes. The names looked up are never read.", fields: [
     { k: "enabled", label: "Use Pi-hole", type: "bool" }, { k: "url", label: "Address", type: "text", hint: "e.g. http://192.168.1.53" },
     { k: "version", label: "Pi-hole version", type: "select", opts: [["6", "v6 (2025 and later)"], ["5", "v5"]] },
     { k: "verify_tls", label: "Check HTTPS certificate", type: "bool" }] },
@@ -496,6 +497,7 @@ const SECTIONS = [
     { k: "extra_targets", label: "Other targets, e.g. a game server (one per line)", type: "list" },
     { k: "include_nodes", label: "Ping each mesh unit", type: "bool" }, { k: "include_isp_hop", label: "Ping the ISP's first router", type: "bool" },
     { k: "include_watched", label: "Ping watched devices", type: "bool" },
+    { k: "dns_checks", label: "Time a DNS lookup every 15 seconds", type: "bool", hint: "servers are set under Network" },
     { k: "speedtest_hours", label: "Test from this PC every (hours, 0 = only when asked)", type: "number", hint: "each test moves a few hundred MB" },
     { k: "router_speedtest", label: "Run speed tests on the router (uses the router's own Ookla tool; switching this on accepts Ookla's licence and privacy terms: speedtest.net/about/terms and speedtest.net/about/privacy)", type: "bool" },
     { k: "router_speedtest_hours", label: "Test on the router every (hours, 0 = only when asked)", type: "number", hint: "at full line speed each test moves about 0.5-1 GB" },

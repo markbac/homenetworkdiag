@@ -32,6 +32,8 @@ async function loadGraphs() {
   C.time($("#gr-latency"), { series: g.latency.avg, type: "line", unit: "ms", refLines: [{ y: 100, label: "100 ms" }] });
   C.time($("#gr-loss"), { series: { "Packet loss (router + internet)": g.latency.loss_pct }, type: "bars", unit: "%",
     colors: { "Packet loss (router + internet)": "--bad" }, empty: "No packet loss recorded." });
+  C.time($("#gr-dns"), { series: g.dns || {}, type: "line", unit: "ms", refLines: [{ y: 100, label: "100 ms" }], empty: "Appears after a couple of minutes." });
+  renderDnsUse($("#gr-dnsuse"), g.dns_use);
   const hm = g.heatmap;
   C.heatmap($("#gr-heat"), { rows: hm.days, cols: 24, colLabels: [...Array(24).keys()].map((h) => `${h}:00`),
     cell: (r, c) => { const v = hm.grid[r][c];
@@ -64,6 +66,8 @@ async function deviceGraphs(mac, hours = 24) {
   const inet = g.internet || {};
   C.time($("#dg-inet"), { series: (inet.rates || {}), type: "area", unit: "Mbit/s", colors: { Download: "--c1", Upload: "--c3" },
     empty: "No internet traffic recorded for this device in this period." });
+  $("#dg-dns-h").hidden = !(g.dns || []).length;
+  if ((g.dns || []).length) C.time($("#dg-dns"), { series: { Lookups: g.dns }, type: "bars", unit: "" });
   $("#dg-inet-note").textContent = inet.down_bytes || inet.up_bytes
     ? `${sizeLabel(inet.down_bytes)} down, ${sizeLabel(inet.up_bytes)} up in this period (estimate).` : "";
   const apps = g.apps || [];
@@ -107,6 +111,19 @@ function renderTopUsers(el, t) {
     within one poll are missed, so figures are a little low; the order is reliable.</p>`;
 }
 
+function renderDnsUse(el, t) {
+  if (!t || !t.rows || !t.rows.length) {
+    el.innerHTML = '<div class="chart-empty">Turn on Pi-hole in Settings to see which devices make the most DNS lookups.</div>';
+    return;
+  }
+  el.innerHTML = `<table class="small"><thead><tr><th>Device</th><th>Lookups</th><th>Share</th></tr></thead><tbody>
+    ${t.rows.map((r) => `<tr><td>${r.mac ? `<a href="#" data-mac="${esc(r.mac)}">${esc(r.name)}</a>` : esc(r.name)}
+      <span class="muted mono small">${esc(r.ip || "")}</span></td><td>${esc(r.queries.toLocaleString())}</td>
+      <td><span class="sharebar"><i style="width:${Math.min(100, r.share_pct)}%"></i></span> ${r.share_pct}%</td></tr>`).join("")}
+    </tbody></table><p class="muted small">${esc(t.queries.toLocaleString())} lookups, ${t.blocked_pct ?? 0}% blocked.
+    ${t.via_router_pct >= 50 ? "Most devices ask the router, which asks Pi-hole for them, so they can't be told apart. To see each device, have the router give out Pi-hole as the DNS server (see Help)." : ""}</p>`;
+}
+
 function renderSwitchTraffic(sw) {
   const C = Charts;
   C.time($("#gr-switch"), { series: sw.series || {}, type: "line", unit: sw.unit || "Mbit/s", gap: 900, legend: true,
@@ -134,6 +151,8 @@ function deviceGraphsHtml(mac) {
         <div id="dg-apps"></div></div>
       <div id="dg-lan-h" hidden><h4>Traffic at its switch port <span class="muted small">inside the house</span> <button class="help" data-help="lan-traffic">?</button></h4>
         <div id="dg-lan" class="chart-box"></div><p id="dg-lan-note" class="muted small"></p></div>
+      <div id="dg-dns-h" hidden><h4>DNS lookups <span class="muted small">per 10 minutes, from Pi-hole</span> <button class="help" data-help="dns-users">?</button></h4>
+        <div id="dg-dns" class="chart-box"></div></div>
       <h4>Wi-Fi events</h4><div id="dg-events" class="chart-box"></div>
       <h4>Ping latency</h4><div id="dg-ping" class="chart-box"></div>
       <h4>Health, last 30 days</h4><div id="dg-daily" class="chart-box"></div>

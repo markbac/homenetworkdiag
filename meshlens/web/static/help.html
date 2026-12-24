@@ -333,6 +333,14 @@
     page isn't recognised, MeshLens keeps a copy in the raw log so the reader can be fixed.</dd>
   <dt>Wi-Fi traffic per unit and band</dt><dd>Data through each radio. Shows which unit and band carry the load.</dd>
   <dt>Latency and packet loss</dt><dd>Every monitored target on one chart; loss for the router and internet targets.</dd>
+  <dt id="dns">DNS response time</dt><dd>How long your DNS servers take to look up a name, checked every 15 seconds, with a public server
+    (1.1.1.1) to compare with. That one shows nothing if your network blocks other DNS servers, which is fine. Choose the servers
+    under Settings → Network, or turn this off under Monitors. The checks add about 240 lookups an hour from the MeshLens computer
+    to your Pi-hole's figures.</dd>
+  <dt id="dns-users">Top DNS users</dt><dd>How many DNS lookups each device made and what share was blocked, from Pi-hole. MeshLens reads
+    only the counts, never the names. If nearly everything comes from the router, devices ask the router and it asks Pi-hole for
+    them. To see each device, enter Pi-hole as the DNS server in the router's DHCP settings (LAN → DHCP Server) instead of in its
+    internet settings.</dd>
   <dt>When is the internet laggy?</dt><dd>A week of internet latency by day and hour. A colour pattern at the same hours every
     day points at congestion at home (evening streaming, backups) or at the ISP.</dd>
   <dt>Signal strength</dt><dd>How many connected devices sit in each signal band right now.</dd>
@@ -354,6 +362,31 @@
   <li>it uses some of the router's storage and processor.</li></ul>
 <p>To try it: router web page → <b>Traffic Analyzer → Statistic</b> → turn on. Without it, MeshLens's own per-device internet
   estimate (Top internet users) still works.</p>
+<h3 id="issue-dns_failing">DNS lookups fail</h3>
+<p>DNS turns names such as example.com into addresses. MeshLens looks one name up every 15 seconds at each of your DNS servers and
+  at a public one (1.1.1.1). No answer, or an answer saying the server failed, counts as a failure. Minutes in which the router or
+  the internet didn't answer pings are left out, so this issue is about the DNS server itself. If the public server fails too, look
+  at the line. If it does better, restart your own server and check its connection.</p>
+<h3 id="issue-dns_slow">DNS is slow</h3>
+<p>Lookups took over 100 ms for a good part of the time while the router answered pings quickly. A server at home should answer the
+  test name in a few milliseconds. Check whether it is busy, on Wi-Fi, or using a slow upstream server.</p>
+<h3 id="issue-dns_busy">A device makes far more DNS lookups than usual</h3>
+<p>From Pi-hole's counts: at least 1,000 lookups in the last hour and three times what the device's busy hours look like (learned from
+  up to 7 days, after the first full day), or 10,000 whatever is usual. The usual cause is a device asking again and again for
+  something it can't reach. Pi-hole's Query Log shows which name it is.</p>
+<h3 id="issue-rogue_dhcp">A second DHCP server</h3>
+<p>Once an hour MeshLens asks, as a joining device would, who hands out addresses. It never accepts an offer. Anything other than the
+  router and the servers listed under Settings → Network → <i>Other DHCP servers you run</i> is reported. It is nearly always an old
+  router or an extender in router mode. The check needs network port 68; if the computer doesn't allow that, the Setup checklist
+  says so.</p>
+<h3 id="issue-address_conflict">Two devices with one address</h3>
+<p>Each sweep notes which hardware (MAC address) answers for each address. An address that moves to another device once is normal, as
+  the router hands out old addresses again. One that keeps going back and forth is in use by two devices at once. Mesh units and
+  extenders that answer for the devices behind them are left out.</p>
+<h3 id="issue-router_address_conflict">Another device answers for the router's address</h3>
+<p>The hardware behind the router's address changed. That is expected once if you replaced the router. If it goes back and forth, a
+  second device uses the same address: usually another router or extender with the same factory setting. Find it and change its
+  address. If you can't explain it, unplug the device, as answering for the router is also a way to listen in on traffic.</p>
 <h3 id="issue-internet_hog">One device is using most of the internet</h3><p>Information only: one device moved most of the
   internet traffic in the last hour. Only act if calls or games lag at the same time: schedule the backup or update for the
   night, or turn on QoS so the line stays responsive.</p>
@@ -670,8 +703,10 @@
   <code>%LOCALAPPDATA%\MeshLens</code> and restart MeshLens.</p>
 
 <h2 id="set-network">Settings: network</h2>
-<p>The subnets that make up your home network (for example <code>192.168.0.0/23</code> covers 192.168.0.0 to 192.168.1.255). Device discovery and port checks (still to
-  come) only look inside these. Add addresses to the exclude list to leave them alone.</p>
+<p>The subnets that make up your home network (for example <code>192.168.0.0/23</code> covers 192.168.0.0 to 192.168.1.255). Device discovery and port checks
+  only look inside these. Add addresses to the exclude list to leave them alone.</p>
+<p><b>DNS servers to test</b> are timed every 15 seconds (empty: the router). A Pi-hole that is switched on is always included. If something
+  other than the router hands out addresses, list it under <b>Other DHCP servers you run</b> so it isn't reported.</p>
 
 <h2 id="set-router">Settings: ASUS router</h2>
 <p>SSH must be enabled on the router (Administration → System → Enable SSH, LAN only). MeshLens logs in and runs only read-only commands. These are
@@ -681,6 +716,8 @@
 <h2 id="set-pihole">Settings: Pi-hole</h2>
 <p>For Pi-hole v6, create an <b>app password</b> under Settings → Web interface / API (switch to Expert), and paste it here. For v5, use the API token from
   Settings → API. <i>Test connection</i> logs in, reads today's query count and logs out.</p>
+<p>Every 5 minutes MeshLens reads how many lookups each device made and how many were blocked. The names looked up are never read. After a
+  refused login it waits 30 minutes, so it can't lock you out.</p>
 
 <h2 id="set-homeassistant">Settings: Home Assistant</h2>
 <p>In Home Assistant, open your profile → Security → Long-lived access tokens → Create token. A user that is not an administrator is enough for phone

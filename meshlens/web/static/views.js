@@ -79,7 +79,7 @@ async function loadTests() {
   const live = await api("/api/monitor/live");
   $("#mon-live").innerHTML = "<tr><th>Target</th><th>What</th><th>Last</th><th>Average</th><th>Worst (p95)</th><th>Jitter</th><th>Loss</th><th>Last 5 min</th></tr>" +
     (live.map((t, i) => { const loss = t.sent ? (100 * t.lost) / t.sent : 0;
-      return `<tr><td>${esc(t.label)}</td><td class="muted small">${esc(t.kind)}</td><td>${t.last_ms != null ? esc(t.last_ms) + " ms" : '<span class="bad">lost</span>'}</td>
+      return `<tr><td>${esc(t.label)}</td><td class="muted small">${esc(t.kind.replace("_", " "))}</td><td>${t.last_ms != null ? esc(t.last_ms) + " ms" : '<span class="bad">lost</span>'}</td>
       <td>${t.avg_ms != null ? esc(t.avg_ms) + " ms" : ""}</td><td class="${t.p95_ms > 100 ? "bad" : t.p95_ms > 40 ? "warn" : ""}">${t.p95_ms != null ? esc(t.p95_ms) + " ms" : ""}</td>
       <td class="${t.jitter_ms > 30 ? "bad" : t.jitter_ms > 10 ? "warn" : ""}">${t.jitter_ms != null ? esc(t.jitter_ms) + " ms" : ""}</td>
       <td class="${loss >= 2 ? "bad" : loss > 0 ? "warn" : ""}">${loss.toFixed(1)}%</td><td><canvas class="mini" data-i="${i}"></canvas></td></tr>`; }).join("")
@@ -229,7 +229,7 @@ function deviceExtras(d) {
       <td class="wrap small">${p.title ? esc(p.title) + " " : ""}${p.banner ? `<span class="muted">${esc(p.banner)}</span>` : ""}
       ${[80, 81, 443, 8080, 8443, 8000, 8123, 5000, 5001, 9443, 8888, 3000, 9000].includes(p.port) && d.ip ? ` <a href="${esc((p.port === 443 || p.port === 8443 || p.port === 5001 || p.port === 9443 ? "https" : "http") + "://" + d.ip + ":" + p.port + "/")}" target="_blank" rel="noopener noreferrer">open ↗</a>` : ""}
       ${p.risk ? `<div class="warn">${esc(p.risk)}</div>` : ""}</td></tr>`).join("")}</table>` : '<p class="muted small">No open ports found (or not scanned yet).</p>'}
-    ${(d.inventory || []).length ? `<h4>Changes</h4><ul class="small">${d.inventory.slice(0, 10).map((e) => `<li>${esc(fmtTime(e.ts))} · ${esc(e.kind.replace(/_/g, " "))} ${e.detail.port ? esc(e.detail.port) : ""} ${esc(e.detail.service || "")}</li>`).join("")}</ul>` : ""}`;
+    ${(d.inventory || []).length ? `<h4>Changes</h4><ul class="small">${d.inventory.slice(0, 10).map((e) => `<li>${esc(fmtTime(e.ts))} · ${esc(e.kind.replace(/_/g, " "))} ${e.detail.port ? esc(e.detail.port) : ""} ${esc(e.detail.service || "")}${esc(e.detail.ip || "")}${e.detail.from ? ` (was ${esc(e.detail.from)})` : ""}</li>`).join("")}</ul>` : ""}`;
 }
 
 // ---------------------------------------------------------------- registration

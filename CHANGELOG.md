@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **DNS checks**: a lookup at each of your DNS servers every 15 seconds, on the Tests and Graphs tabs, with a public server to compare
+  with. Reported when lookups keep failing or stay slow while the router and the internet are fine. On by default.
+- **Pi-hole**: lookups per device and the share blocked, read every 5 minutes (v6 and v5; counts only, never the names). *Top DNS users*
+  on the Graphs tab, a graph per device, an export dataset, and an issue when a device suddenly makes far more lookups than usual.
+- **Second DHCP server**: checked hourly without taking an address. List your own under Settings → Network.
+- **Address conflicts**: two devices going back and forth on one address, or another device answering for the router's address.
 - **Works on any network from the first start**: the router and subnet start as those of the network MeshLens is on, instead of fixed
   addresses. Saved settings are not changed. `deploy.ps1` takes any host (`-HostName`, or set `MESHLENS_HOST`).
 - **Phone messages through Home Assistant** (Settings → Phone messages, all off by default): a daily summary from 08:07 with the health

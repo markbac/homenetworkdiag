@@ -14,6 +14,7 @@ from typing import Any
 
 from .. import oui
 from ..collectors.asus.parsers import is_randomised
+from ..net import dhcp
 from ..store import db, jsonl
 from . import ports as ports_mod
 from . import services, sweep
@@ -93,7 +94,8 @@ class Discovery:
         self.cfg_fn = cfg_fn            # -> Config (live, follows settings changes)
         self.data_root = data_root
         self.status: dict[str, Any] = {"last_sweep": None, "last_services": None, "last_ports": None,
-                                       "running": None, "found": 0, "error": None}
+                                       "running": None, "found": 0, "error": None, "dhcp": None}
+        self._answers: dict[str, str] = {}      # address -> MAC that last answered for it
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._requests: list[tuple[str, Any]] = []
@@ -124,7 +126,9 @@ class Discovery:
         nets = [ipaddress.ip_network(s, strict=False) for s in cfg.network.subnets]
         arp = {ip: mac for ip, mac in arp.items() if any(ipaddress.ip_address(ip) in n for n in nets)}
         table = oui.load(download=False)
+        raw = arp
         arp, proxied = split_proxied(arp, db.units())
+        self._watch_addresses(raw, arp, cfg.router.host, now)
         # Addresses answered by a mesh unit on behalf of its clients: the router's client list knows their real MAC.
         for ip in proxied:
             d = db.device_by_ip(ip)
@@ -160,6 +164,37 @@ class Discovery:
         jsonl.append(self.data_root, {"type": "sweep", "ts": now, "alive": sum(v is not None for v in alive.values()),
                                       "arp": len(arp), "proxied": len(proxied)})
         return n
+
+    def _watch_addresses(self, raw: dict[str, str], usable: dict[str, str], router_ip: str, now: float) -> None:
+        """Note addresses answered by a different device than before (SEC-04). Extenders and mesh units that answer
+        for their clients are left out, or every roam would look like a conflict."""
+        macs = list(raw.values())
+        seen = {ip: mac for ip, mac in usable.items() if macs.count(mac) == 1}
+        if router_ip in raw:
+            seen[router_ip] = raw[router_ip]
+        tails = {m[3:] for u in db.units() for m in [u["mac"], *(u.get("macs") or [])]}
+        for ip, mac in seen.items():
+            old = self._answers.get(ip)
+            if old and old[3:] != mac[3:] and not (old[3:] in tails and mac[3:] in tails):
+                db.add_inventory_event(now, mac, "address_moved", {"ip": ip, "from": old})
+        self._answers.update(seen)
+
+    def run_dhcp(self, now: float | None = None) -> None:
+        """Ask who hands out addresses, and note any server that shouldn't (SEC-03)."""
+        cfg = self.cfg_fn()
+        now = now or time.time()
+        try:
+            found = dhcp.find_servers(cfg.router.host)
+        except OSError as e:
+            if not (self.status["dhcp"] or {}).get("error"):
+                log.warning("DHCP server check could not run: %s", e)
+            self.status["dhcp"] = {"ts": now, "servers": [], "error": str(e)}
+            return
+        self.status["dhcp"] = {"ts": now, "servers": [s["ip"] for s in found], "error": None}
+        for s in found:
+            if s["ip"] != cfg.router.host and s["ip"] not in cfg.network.dhcp_servers:
+                d = db.device_by_ip(s["ip"])
+                db.add_inventory_event(now, d["mac"] if d else "", "rogue_dhcp", s)
 
     def run_services(self, now: float | None = None) -> int:
         cfg = self.cfg_fn()
@@ -263,6 +298,7 @@ class Discovery:
                         self.run_sweep()
                         last["sweep"] = time.time()
                     if now - last["services"] >= cfg.services_minutes * 60:
+                        self.run_dhcp()
                         self.run_services()
                         last["services"] = time.time()
                     if cfg.port_scan_hours and now - last["ports"] >= cfg.port_scan_hours * 3600:

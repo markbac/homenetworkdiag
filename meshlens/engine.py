@@ -8,17 +8,19 @@ import logging
 import threading
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import config as config_mod
 from . import analysis, channels, notify, oui, secrets, topology, updater
 from .collectors.asus.collector import AsusCollector
 from .collectors import switches
 from .collectors.devolo import DevoloCollector
+from .collectors.pihole import PiholeCollector
 from .collectors.probes import ProbeCollector
 from .discovery import Discovery
 from .hostpc import HostMonitor
 from .monitor import PingMonitor
-from .net import icmp, speedtest
+from .net import dns, icmp, speedtest
 from .store import db, jsonl
 
 log = logging.getLogger("meshlens.engine")
@@ -58,6 +60,8 @@ class Engine:
         self.switches = switches.SwitchCollector(lambda: self.cfg, self.root)
         self.discovery = Discovery(lambda: self.cfg, self.root)
         self.monitor = PingMonitor(cfg.monitor, self._ping_targets)
+        self.dns = PingMonitor(dns.monitor_cfg(cfg), lambda: dns.targets(self.cfg), dns.probe, keep=300 // dns.INTERVAL_S)
+        self.pihole = PiholeCollector(lambda: self.cfg)
         self.host = HostMonitor()
         self.speed_status: dict[str, Any] = {"running": False, "last": None, "router_running": False}
         self.update_info: dict[str, Any] = {"available": False, "current": updater.__version__, "checked": None,
@@ -89,6 +93,7 @@ class Engine:
         self._thread.start()
         threading.Thread(target=oui.load, name="oui-load", daemon=True).start()
         self.monitor.start()
+        self.dns.start()
         self.discovery.start()
         self.probes.start()
 
@@ -96,6 +101,7 @@ class Engine:
         self._stop.set()
         self._wake.set()
         self.monitor.stop()
+        self.dns.stop()
         self.discovery.stop()
         self.probes.stop()
         if getattr(self, "advertiser", None):
@@ -115,6 +121,8 @@ class Engine:
             self.devolo.cfg = cfg.devolo
             self.probes.cfg = cfg.probes
             self.monitor.cfg = cfg.monitor
+            self.dns.cfg = dns.monitor_cfg(cfg)
+            self.pihole.next_poll = 0.0        # try new settings now
             self.messenger.cfg = cfg
             self._analysis.clear()
 
@@ -152,6 +160,7 @@ class Engine:
                "plc_adapters": db.plc_adapters(), "plc_rates": db.plc_latest_rates(), "open_ports": db.open_ports(),
                "inventory": db.inventory_events(since), "monitor_cfg": self.cfg.monitor, "devolo_cfg": self.cfg.devolo,
                "inet_hour": db.device_traffic_totals(now - 3600), "switch_ports": switches.series(db.switch_ports_since(since), {})["ports"],
+               "dns_usage": db.dns_usage(now), "router_ip": self.cfg.router.host, "pihole_ip": urlsplit(self.cfg.pihole.url).hostname,
                "switch_status": dict(self.switches.status.get("sources") or {})}
         res = analysis.analyse(db.events(since, limit=200000), db.station_samples_since(since), db.latest_radio(),
                                db.units(), db.devices(), db.latest_settings(), self.cfg.analysis, now, net=net,
@@ -209,6 +218,7 @@ class Engine:
         """Setup steps and whether each is done (None = optional / not applicable)."""
         now = time.time()
         r, st = self.cfg.router, self.asus.status
+        ph, dh = self.pihole.status, self.discovery.status["dhcp"]
         units = db.units()
         devs = db.devices()
         probes = db.probes()
@@ -230,6 +240,11 @@ class Engine:
             {"id": "watched", "label": "Key devices watched", "done": not sugg and any(d.get("watched") for d in devs),
              "detail": (f"{sum(1 for d in devs if d.get('watched'))} watched" + (f"; suggested: {', '.join(x['name'] for x in sugg[:6])}" if sugg else "")),
              "goto": "watch-suggested", "suggested": [x["mac"] for x in sugg]},
+            {"id": "pihole", "label": "Pi-hole read", "done": (not ph["error"] and bool(ph["last_poll"])) if self.cfg.pihole.enabled else None,
+             "detail": ph["error"] or ("" if self.cfg.pihole.enabled else "optional: turned off"), "goto": "settings:pihole"},
+            {"id": "dhcp", "label": "DHCP servers checked", "done": (not dh["error"] if dh else None),
+             "detail": (f"can't run here: {dh['error']}" if dh["error"] else ", ".join(dh["servers"]) or "none answered") if dh else "not yet",
+             "goto": "settings:network"},
             {"id": "powerline", "label": "Powerline adapters found", "done": (bool(db.plc_adapters()) if self.cfg.devolo.enabled else None),
              "detail": f"{len(db.plc_adapters())} adapters" if self.cfg.devolo.enabled else "turned off", "goto": "settings:devolo"},
             {"id": "probes", "label": "Probes paired and placed",
@@ -369,12 +384,12 @@ class Engine:
             return {"error": "a speed test is already running"}
         m = self.cfg.monitor
         self.speed_status["running"] = True
-        self.monitor.paused = True
+        self.monitor.paused = self.dns.paused = True
         try:
             res = speedtest.run(m.speedtest_server, m.speedtest_seconds,
                                 m.internet_targets[0] if m.internet_targets else "1.1.1.1")
         finally:
-            self.monitor.paused = False
+            self.monitor.paused = self.dns.paused = False
             self.speed_status["running"] = False
         row = {"ts": time.time(), "trigger": trigger, "location": "pc", **res}
         db.add_speed_tests([row])
@@ -521,6 +536,7 @@ class Engine:
             "devolo": self.devolo.status,
             "probes": self.probes.status,
             "switches": self.switches.status,
+            "pihole": self.pihole.status,
             "discovery": self.discovery.status,
             "speedtest": {"running": self.speed_status["running"], "router_running": self.speed_status["router_running"],
                           "router_enabled": self.cfg.monitor.router_speedtest},
@@ -529,7 +545,7 @@ class Engine:
             "integrations": {s: {"enabled": getattr(self.cfg, s).enabled,
                                  "secret_set": bool(getattr(self.cfg, s).url) and
                                  secrets.has_secret(secrets.SERVICE_KINDS[s], secrets.service_ident(s, self.cfg)),
-                                 "collector": "switch ports every 5 minutes" if s == "unifi" else "not yet implemented"}
+                                 "collector": {"unifi": "switch ports every 5 minutes", "pihole": "DNS lookups per device every 5 minutes"}.get(s, "not yet implemented")}
                              for s in ("pihole", "homeassistant", "unifi")},
         }
 
@@ -572,6 +588,11 @@ class Engine:
                         self.switches.poll()
                     except Exception:
                         log.exception("switch poll crashed")
+                if self.pihole.due(time.time()):
+                    try:
+                        self.pihole.poll()
+                    except Exception:
+                        log.exception("Pi-hole poll crashed")
                 if self.probes.due(time.time()):
                     try:
                         self.probes.poll()
