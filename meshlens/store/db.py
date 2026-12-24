@@ -117,6 +117,16 @@ CREATE TABLE IF NOT EXISTS ping_minutes (
 CREATE INDEX IF NOT EXISTS ping_ts ON ping_minutes(ts);
 CREATE INDEX IF NOT EXISTS ping_target_ts ON ping_minutes(target, ts);
 
+-- Pi-hole: DNS lookups per address and in total, per 10 minutes.
+CREATE TABLE IF NOT EXISTS dns_clients (
+  ts REAL, ip TEXT, mac TEXT, queries INTEGER,
+  PRIMARY KEY (ts, ip)
+);
+
+CREATE TABLE IF NOT EXISTS dns_totals (
+  ts REAL PRIMARY KEY, queries INTEGER, blocked INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS speed_tests (
   ts REAL, server TEXT, down_mbps REAL, up_mbps REAL,
   idle_ms REAL, down_loaded_ms REAL, up_loaded_ms REAL, grade TEXT, trigger TEXT, error TEXT,
@@ -426,7 +436,7 @@ def prune(raw_days: int, summary_days: int, now: float | None = None) -> None:
         c = conn()
         for t in ("station_samples", "radio_samples", "iface_counters", "events", "unit_settings", "inventory_events",
                   "plc_rates", "ping_minutes", "host_lan", "air_scan", "unit_samples", "conn_samples",
-                  "probe_aps", "probe_clients", "device_traffic", "switch_ports"):
+                  "probe_aps", "probe_clients", "device_traffic", "switch_ports", "dns_clients", "dns_totals"):
             c.execute(f"DELETE FROM {t} WHERE ts < ?", (cut,))
         day_cut = time.strftime("%Y-%m-%d", time.localtime(now - summary_days * 86400))
         c.execute("DELETE FROM daily_device_summary WHERE day < ?", (day_cut,))
@@ -789,6 +799,48 @@ def add_inventory_event(ts: float, mac: str, kind: str, detail: dict[str, Any]) 
         c.execute("INSERT INTO inventory_events(ts, mac, kind, detail) VALUES (?, ?, ?, ?)",
                   (ts, mac.lower(), kind, json.dumps(detail)))
         c.commit()
+
+
+# ---------------------------------------------------------------- DNS lookups (Pi-hole)
+
+def store_dns_usage(clients: list[dict[str, Any]], totals: list[dict[str, Any]]) -> None:
+    """Pi-hole returns the last 24 h each time; the newest 10 minutes are still filling up, so rows are replaced.
+    The device is the one using the address when the row was first stored."""
+    macs = {d["ip"]: d["mac"] for d in sorted(devices(), key=lambda d: d["last_seen"] or 0) if d.get("ip")}
+    with _write_lock:
+        c = conn()
+        c.executemany("""INSERT INTO dns_clients(ts, ip, mac, queries) VALUES (?, ?, ?, ?)
+                         ON CONFLICT(ts, ip) DO UPDATE SET queries = excluded.queries, mac = COALESCE(mac, excluded.mac)""",
+                      [(r["ts"], r["ip"], macs.get(r["ip"]), r["queries"]) for r in clients if r["queries"]])
+        c.executemany("INSERT OR REPLACE INTO dns_totals(ts, queries, blocked) VALUES (?, ?, ?)",
+                      [(r["ts"], r["queries"], r["blocked"]) for r in totals])
+        c.commit()
+
+
+def dns_usage(now: float, days: int = 7) -> list[dict[str, Any]]:
+    """Per device: lookups in the last hour, and in each whole hour before it since the device was first counted."""
+    per: dict[tuple[str | None, str], dict[int, int]] = {}
+    for r in conn().execute("""SELECT mac, CASE WHEN mac IS NULL THEN ip END AS k, MAX(ip) AS ip,
+                                      CAST((? - ts) / 3600 AS INTEGER) AS ago, SUM(queries) AS n
+                               FROM dns_clients WHERE ts > ? AND ts <= ? GROUP BY mac, k, ago""",
+                            (now + 300, now - days * 86400, now + 300)):
+        per.setdefault((r["mac"], r["ip"]), {})[r["ago"]] = r["n"]
+    return [{"mac": mac, "ip": ip, "last_hour": h.get(0, 0), "hourly": [h.get(k, 0) for k in range(1, max(h) + 1)]}
+            for (mac, ip), h in per.items()]
+
+
+def dns_top(since: float) -> list[dict[str, Any]]:
+    return _rows(conn().execute("""SELECT mac, MAX(ip) AS ip, SUM(queries) AS queries FROM dns_clients WHERE ts >= ?
+                                   GROUP BY mac, CASE WHEN mac IS NULL THEN ip END ORDER BY queries DESC""", (since,)))
+
+
+def dns_history(since: float, mac: str) -> list[dict[str, Any]]:
+    return _rows(conn().execute("SELECT ts, SUM(queries) AS queries FROM dns_clients WHERE ts >= ? AND mac = ? GROUP BY ts ORDER BY ts",
+                                (since, mac)))
+
+
+def dns_totals(since: float) -> list[dict[str, Any]]:
+    return _rows(conn().execute("SELECT * FROM dns_totals WHERE ts >= ? ORDER BY ts", (since,)))
 
 
 # ---------------------------------------------------------------- powerline

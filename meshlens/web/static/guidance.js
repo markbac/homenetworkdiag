@@ -38,6 +38,12 @@ const VERIFY = {
   speed_low: "The next few speed tests reach at least 60% of your plan.",
   interference_24: "Switch the suspected appliance on again for 10 minutes: this issue doesn't come back.",
   mass_drop: "No more mass drops from the unit over a day.",
+  dns_failing: "The DNS lines on the Tests tab show no loss over the next day.",
+  dns_slow: "DNS response time on the Graphs tab stays well under 100 ms.",
+  dns_busy: "The device's DNS lookups graph drops back to its usual level.",
+  rogue_dhcp: "The hourly check finds only your own server; the issue clears within a day.",
+  address_conflict: "The address stays with one device for a day and the issue clears.",
+  router_address_conflict: "No new change of hardware at the router's address for a day.",
   watch_suggest: "The Setup checklist shows 'Key devices watched' ticked.",
 };
 

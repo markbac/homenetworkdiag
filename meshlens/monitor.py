@@ -35,13 +35,13 @@ def summarise(rtts: list[float | None]) -> dict[str, Any]:
 
 
 class PingMonitor:
-    def __init__(self, cfg, targets_fn: Callable[[], list[dict[str, str]]], pinger=icmp.ping_target):
+    def __init__(self, cfg, targets_fn: Callable[[], list[dict[str, str]]], pinger=icmp.ping_target, keep: int = 150):
         self.cfg = cfg                 # MonitorConfig
         self.targets_fn = targets_fn   # -> [{"target", "kind", "label"}]
         self.pinger = pinger
         self.buckets: dict[str, list[float | None]] = defaultdict(list)
         self.meta: dict[str, dict[str, str]] = {}
-        self.recent: dict[str, deque] = defaultdict(lambda: deque(maxlen=150))   # last ~5 min for the live view
+        self.recent: dict[str, deque] = defaultdict(lambda: deque(maxlen=keep))   # last ~5 min for the live view
         self.minute = int(time.time() // 60)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -99,7 +99,7 @@ class PingMonitor:
             out.append({"target": target, "kind": m.get("kind"), "label": m.get("label"),
                         "last_ms": vals[-1] if vals else None, **summarise(vals),
                         "series": [[round(t, 1), r] for t, r in dq]})
-        order = {"router": 0, "node": 1, "isp": 2, "internet": 3, "extra": 4, "device": 5}
+        order = {"router": 0, "node": 1, "isp": 2, "internet": 3, "extra": 4, "device": 5, "dns": 6, "dns_public": 7}
         return sorted(out, key=lambda x: (order.get(x["kind"] or "", 9), x["label"] or x["target"]))
 
     def _loop(self) -> None:

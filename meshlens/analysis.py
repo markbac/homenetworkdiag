@@ -763,6 +763,8 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
     if net:
         from .analysis_net import net_issues
         issues += net_issues(net, devs, now)
+        from .analysis_lan import lan_issues
+        issues += lan_issues(net, devs, now)
     issues.sort(key=lambda i: (SEVERITY_ORDER[i["severity"]], -(i.get("to") or 0)))
     hide = {(r, str(s)) for r, s in (hidden or [])}
     for i in issues:

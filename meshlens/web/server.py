@@ -481,7 +481,8 @@ async def topology_get(request: web.Request) -> web.Response:
 
 
 async def monitor_live(request: web.Request) -> web.Response:
-    return web.json_response(request.app[ENGINE].monitor.live())
+    eng = request.app[ENGINE]
+    return web.json_response(eng.monitor.live() + eng.dns.live())
 
 
 async def monitor_history(request: web.Request) -> web.Response:

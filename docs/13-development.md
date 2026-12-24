@@ -51,6 +51,9 @@ Never point a test instance at the live data folder: the running tray app owns i
 | `meshlens/collectors/asus/collector.py` | Polls router + nodes, normalises, stores |
 | `meshlens/journeys.py` | Wi-Fi journeys, stability counts |
 | `meshlens/analysis.py` | **Issue rules** (evidence, cause, fixes, help link), health scores, trends, week-on-week |
+| `meshlens/analysis_lan.py` | Issue rules for DNS, unexpected DHCP servers and address conflicts |
+| `meshlens/collectors/pihole.py` | Pi-hole v6 / v5: DNS lookups per device and blocked, per 10 minutes (counts only) |
+| `meshlens/net/dns.py`, `meshlens/net/dhcp.py` | Timed DNS lookup; which DHCP servers answer (no offer is accepted) |
 | `meshlens/collectors/devolo.py` | devolo Magic powerline: adapters, devices behind each, PHY rates (read-only device API) |
 | `meshlens/discovery/` | Ping/ARP sweep (mesh proxy-ARP aware), DNS/NetBIOS/mDNS/UPnP names and services, TCP port scan, device types |
 | `meshlens/net/icmp.py` | ICMP echo via the Windows IP Helper API (no admin), TTL-limited probes |
@@ -93,7 +96,8 @@ Never point a test instance at the live data folder: the running tray app owns i
 | Latency / jitter / loss monitors, speed tests, bufferbloat | TST-01/02/03/05, ISP-05 | Done |
 | Tray status colour, start with Windows, installer, CI, release workflow | UI-06, NFR-01 | Done |
 | Traffic | Internet traffic on the physical WAN port, per-device internet use (estimate), BD4 station bytes, Traffic Analyzer apps, switch port traffic | Done (UniFi and Easy Smart readers not yet run against real switches) |
-| Next | Pi-hole / HA collectors, reports, timeline, IPv6, rogue AP/DHCP checks | Not started |
+| DNS response time and failures, Pi-hole lookups per device, other DHCP servers, address conflicts | ISP-02, DEV-10*, SEC-03/04 | Done (*Pi-hole part) |
+| Next | HA collector, reports, timeline, IPv6, rogue AP checks | Not started |
 | Probes | ESP32 probes: discovery, pairing, room, Wi-Fi scans, air monitor, alerts, channel plan (see 04-esp32-probes.md) | First version; probe sync, tests, airtime, push: markbac/esp32 #5-#9 |
 | Guidance | Step-by-step fixes, check-it-worked, glossary, setup checklist, marked changes with before/after, issue history, hiding | Done |
 

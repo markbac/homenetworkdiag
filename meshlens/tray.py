@@ -95,7 +95,7 @@ def run(engine: Engine, url: str) -> None:
 
     def toggle_pause(icon, item):
         engine.paused = not engine.paused
-        engine.monitor.paused = engine.paused
+        engine.monitor.paused = engine.dns.paused = engine.paused
         refresh(icon)
 
     def install_update(icon, item):

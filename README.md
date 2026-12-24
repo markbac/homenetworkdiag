@@ -25,6 +25,7 @@ It is a **tray app started when needed** with a **web control interface** in the
 - Every issue says what was seen, why it probably happens, what to try, **step-by-step how to change it on the ASUS** and **how to check it worked**.
 - **Mark a change** when you change something; MeshLens marks every graph and compares before with after.
 - **Hide** a known, harmless issue for one device (it is still checked, just not counted); **Show hidden** brings it back.
+- **DNS, DHCP and addresses**: how fast your DNS servers answer, which devices make the most lookups (Pi-hole), a second DHCP server, two devices on one address.
 - **Setup checklist** (Settings) shows what is left to set up; **key devices** (DNS, NAS, Home Assistant, switches) are suggested for watching.
 
 ## Running on a Linux server (Docker)
