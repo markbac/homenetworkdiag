@@ -6,9 +6,11 @@ Everything in this file is editable from the web UI (Settings).
 """
 from __future__ import annotations
 
+import functools
 import ipaddress
 import re
 import os
+import socket
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -28,13 +30,54 @@ def home() -> Path:
     return p
 
 
+def _route_table(text: str) -> tuple[str, str] | None:
+    """The default gateway and its subnet, from Linux's /proc/net/route."""
+    def ip(h: str) -> ipaddress.IPv4Address:
+        return ipaddress.IPv4Address(int.from_bytes(bytes.fromhex(h), "little"))
+
+    rows = [r.split() for r in text.splitlines()[1:]]
+    rows = [r for r in rows if len(r) >= 8]
+    for r in rows:
+        if r[1] == "00000000" and r[7] == "00000000" and r[2] != "00000000":
+            gateway = ip(r[2])
+            for s in rows:
+                if s[0] == r[0] and s[7] != "00000000":
+                    net = ipaddress.ip_network(f"{ip(s[1])}/{ip(s[7])}", strict=False)
+                    if gateway in net:
+                        return str(gateway), str(net)
+    return None
+
+
+@functools.lru_cache(maxsize=1)
+def this_network() -> tuple[str, str]:
+    """(router, subnet) of the network this computer is on: the starting values, changed in Settings.
+
+    Linux says exactly. Elsewhere the usual home layout is assumed around this computer's own address.
+    """
+    try:
+        found = _route_table(Path("/proc/net/route").read_text(encoding="ascii"))
+        if found:
+            return found
+    except (OSError, ValueError):
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))   # a documentation address; nothing is sent
+            net = ipaddress.ip_network(f"{s.getsockname()[0]}/24", strict=False)
+        if net.is_private and not net.is_loopback:
+            return str(net[1]), str(net)
+    except OSError:
+        pass
+    return "192.168.1.1", "192.168.1.0/24"
+
+
 @dataclass
 class RouterConfig:
     """ASUS main router; nodes are found from its mesh list (D-03, D-16)."""
 
-    host: str = "10.0.10.1"
+    host: str = field(default_factory=lambda: this_network()[0])
     port: int = 1111
-    username: str = "admin1lg"
+    username: str = "admin"
     poll_seconds: int = 60          # clients, radio health, counters, new log lines
     full_poll_seconds: int = 900    # settings, leases, device database, topology
     timeout_seconds: int = 15
@@ -44,7 +87,7 @@ class RouterConfig:
 class NetworkConfig:
     """The home network (D-11). Used by discovery and to tell local from internet addresses."""
 
-    subnets: list[str] = field(default_factory=lambda: ["10.0.10.0/23"])
+    subnets: list[str] = field(default_factory=lambda: [this_network()[1]])
     exclude: list[str] = field(default_factory=list)       # addresses or ranges never to scan
     dns_servers: list[str] = field(default_factory=list)   # empty = use the router's
 
@@ -73,7 +116,7 @@ class PiholeConfig:
     """Pi-hole plug-in (D-21). Secret: the app password (v6) or API token (v5)."""
 
     enabled: bool = False
-    url: str = ""                   # e.g. http://10.0.10.53
+    url: str = ""                   # e.g. http://192.168.1.53
     version: str = "6"              # "6" or "5"
     verify_tls: bool = True
 
@@ -292,7 +335,7 @@ def validate(cfg: Config) -> list[str]:
         try:
             ipaddress.ip_network(s, strict=False)
         except ValueError:
-            errs.append(f"'{s}' is not a subnet (use e.g. 10.0.10.0/23)")
+            errs.append(f"'{s}' is not a subnet (use e.g. 192.168.1.0/24)")
     for s in cfg.network.exclude + cfg.network.dns_servers:
         try:
             ipaddress.ip_network(s, strict=False)
@@ -308,7 +351,7 @@ def validate(cfg: Config) -> list[str]:
             errs.append(f"'{s}' is not a name (use e.g. meshlens.example.uk, or .example.uk for every name in it)")
     for s in cfg.web.frame_ancestors:
         if not re.fullmatch(r"https?://[a-z0-9.-]+(:\d{1,5})?", s.lower().rstrip("/")):
-            errs.append(f"'{s}' is not a web address (use e.g. http://board.example.uk or http://10.0.10.5:8101)")
+            errs.append(f"'{s}' is not a web address (use e.g. http://board.example.uk or http://192.168.1.5:8101)")
     if cfg.router.poll_seconds < 15:
         errs.append("router poll interval must be at least 15 seconds")
     if cfg.retention.raw_days < 1 or cfg.retention.summary_days < cfg.retention.raw_days:

@@ -1,17 +1,19 @@
 <#
-Deploy MeshLens to a Linux Docker host over SSH (default 10.0.11.195).
+Deploy MeshLens to a Linux Docker host over SSH, on any network.
+Give the host with -HostName, or set the MESHLENS_HOST environment variable once.
 Copies the source, builds the image there and (re)starts it. Data in <RemoteDir>/deploy/data is kept.
 
     .\deploy\deploy.ps1 -Ref main        # deploy a branch, tag or commit (what is committed only)
     .\deploy\deploy.ps1                  # deploy the working tree, including uncommitted changes
-    .\deploy\deploy.ps1 -Ref v0.9.4 -HostName 10.0.11.195 -RemoteDir meshlens
+    .\deploy\deploy.ps1 -Ref v0.9.4 -HostName user@docker-host -RemoteDir meshlens
 #>
 param(
     [string]$Ref = "",
-    [string]$HostName = "10.0.11.195",
+    [string]$HostName = $env:MESHLENS_HOST,
     [string]$RemoteDir = "meshlens"
 )
 $ErrorActionPreference = "Stop"
+if (-not $HostName) { throw "Say where to deploy: -HostName user@docker-host, or set MESHLENS_HOST" }
 $root = Split-Path -Parent $PSScriptRoot
 $tgz = Join-Path ([IO.Path]::GetTempPath()) "meshlens-src.tgz"
 
@@ -36,4 +38,4 @@ try { scp -O (Split-Path -Leaf $tgz) "${HostName}:~/$RemoteDir/meshlens-src.tgz"
 if ($LASTEXITCODE) { throw "scp failed" }
 ssh $HostName "cd ~/$RemoteDir && rm -rf meshlens && tar -xzf meshlens-src.tgz && rm meshlens-src.tgz && cd deploy && docker compose up -d --build && docker compose ps"
 if ($LASTEXITCODE) { throw "remote build failed" }
-Write-Host "MeshLens: http://${HostName}:8787/"
+Write-Host "MeshLens: http://$(($HostName -split '@')[-1]):8787/"

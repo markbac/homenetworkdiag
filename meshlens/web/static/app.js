@@ -456,7 +456,7 @@ const SECTIONS = [
   { id: "hidden", title: "Hidden issues", help: "hide-issues", note: "Issues you chose to hide. They are still checked, but not counted.", custom: (el) => renderHiddenIssues(el) },
   { id: "dashboard", title: "Dashboard login", help: "set-dashboard", custom: renderDashboard },
   { id: "network", title: "Network", help: "set-network", note: "Your home network. Discovery (coming) scans only these subnets.", fields: [
-    { k: "subnets", label: "Subnets (one per line)", type: "list", hint: "e.g. 10.0.10.0/23" },
+    { k: "subnets", label: "Subnets (one per line)", type: "list", hint: "e.g. 192.168.1.0/24" },
     { k: "exclude", label: "Never scan these addresses or ranges (one per line)", type: "list" },
     { k: "dns_servers", label: "DNS servers to test (one per line; empty = the router)", type: "list" }] },
   { id: "router", title: "ASUS router", help: "set-router", secretLabel: "SSH password", note: "MeshLens only runs read-only commands. Nodes are found automatically from the router's mesh list. If you turn on ASUS Traffic Analyzer (Traffic Analyzer → Statistic in the router's web page), MeshLens also reads its per-app totals; MeshLens never turns it on (see Help: Traffic Analyzer).", fields: [
@@ -466,7 +466,7 @@ const SECTIONS = [
     { k: "full_poll_seconds", label: "Full poll every (seconds)", type: "number", hint: "settings, leases, device names" },
     { k: "timeout_seconds", label: "SSH timeout (seconds)", type: "number" }] },
   { id: "pihole", title: "Pi-hole", help: "set-pihole", test: true, secretLabel: "App password (v6) or API token (v5)", note: "Read-only: DNS queries per device, blocked domains. The collector itself is still to come; you can store and test the login now.", fields: [
-    { k: "enabled", label: "Use Pi-hole", type: "bool" }, { k: "url", label: "Address", type: "text", hint: "e.g. http://10.0.10.53" },
+    { k: "enabled", label: "Use Pi-hole", type: "bool" }, { k: "url", label: "Address", type: "text", hint: "e.g. http://192.168.1.53" },
     { k: "version", label: "Pi-hole version", type: "select", opts: [["6", "v6 (2025 and later)"], ["5", "v5"]] },
     { k: "verify_tls", label: "Check HTTPS certificate", type: "bool" }] },
   { id: "homeassistant", title: "Home Assistant", help: "set-homeassistant", test: true, secretLabel: "Long-lived access token", note: "Used to send phone messages and events (switch them on under Phone messages). Reading device names and rooms is still to come.", fields: [
@@ -532,7 +532,7 @@ const SECTIONS = [
     { k: "bind", label: "Listen on", type: "text", hint: "0.0.0.0 = whole LAN, 127.0.0.1 = this PC only" }, { k: "port", label: "Port", type: "number" },
     { k: "login_at_home", label: "Ask for the password at home too (off = only when connecting from outside)", type: "bool" },
     { k: "home_names", label: "Names you use for MeshLens at home (one per line)", type: "list", hint: "e.g. meshlens.example.uk, or .example.uk for every name in it. IP addresses and .local names always count." },
-    { k: "frame_ancestors", label: "Pages allowed to show MeshLens inside them (one per line)", type: "list", hint: "e.g. a wall board: http://board.example.uk or http://10.0.10.5:8101. Leave empty so no other page can." }] },
+    { k: "frame_ancestors", label: "Pages allowed to show MeshLens inside them (one per line)", type: "list", hint: "e.g. a wall board: http://board.example.uk or http://192.168.1.5:8101. Leave empty so no other page can." }] },
   { id: "export", title: "Export data", help: "export", custom: renderExport },
   { id: "updates", title: "Updates", help: "updates", custom: renderUpdates },
   { id: "status", title: "Status", help: "troubleshooting", custom: renderStatus },

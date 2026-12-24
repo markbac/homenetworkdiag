@@ -21,3 +21,11 @@ def tmp_home(tmp_path, monkeypatch):
     db.init(tmp_path / "test.db")
     yield tmp_path
     db.close()
+
+
+@pytest.fixture(autouse=True)
+def fixed_network(request, monkeypatch):
+    """The recorded router replies come from this network, whatever network the tests run on."""
+    if request.module.__name__.rsplit(".", 1)[-1] != "test_any_network":
+        from meshlens import config
+        monkeypatch.setattr(config, "this_network", lambda: ("10.0.10.1", "10.0.10.0/23"))

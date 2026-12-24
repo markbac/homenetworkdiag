@@ -11,7 +11,7 @@ services:
     cap_add:
       - NET_RAW                 # ping
     environment:
-      - TZ=Europe/London
+      - TZ=${TZ:-Europe/London}
     volumes:
       - ./data:/data            # config.yaml, database, logs, web login, secrets.json
       - /etc/localtime:/etc/localtime:ro
