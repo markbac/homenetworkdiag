@@ -821,6 +821,10 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
         issues += net_issues(net, devs, now)
         from .analysis_lan import lan_issues
         issues += lan_issues(net, devs, now)
+        if net.get("restarts"):
+            from .reboots import tie_issues
+            unit_of = {a: u["mac"] for u in units for a in (u["mac"], u.get("ip"), *(u.get("macs") or [])) if a}
+            tie_issues(issues, net["restarts"], unit_of, unit_name)
     issues.sort(key=lambda i: (SEVERITY_ORDER[i["severity"]], -(i.get("to") or 0)))
     hide = {(r, str(s)) for r, s in (hidden or [])}
     for i in issues:

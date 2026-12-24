@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Problems caused by a restart are grouped with it**: devices dropping off a unit during the scheduled restart or a firmware
+  update are shown as expected (info), not as high issues. Problems at an unexpected restart appear in one insight with it.
 - **Restarts sorted by cause**: restarts at the reboot schedule (read from the units, or learned after three weeks), during firmware
   updates or after a restart request are expected and no longer raise issues. Restarts nothing explains are reported as *restarted
   unexpectedly*, with how many there were in the last 30 days.

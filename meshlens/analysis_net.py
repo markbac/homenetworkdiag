@@ -188,6 +188,7 @@ def restart_issues(rinfo: dict[str, Any], names: dict[str, str], now: float) -> 
              "Give it space and airflow; check its temperature on the Router tab.",
              "If it keeps restarting at the same time of night, look for a firmware update or schedule in the ASUS app."],
             boots[0], boots[-1], count=len(boots)))
+        out[-1]["restart"] = f"unexpected-{unit}"
     groups: list[list[dict[str, Any]]] = []
     for r in sorted((r for r in week if r["cause"] == "mesh"), key=lambda r: r["boot"]):
         if groups and r["boot"] - groups[-1][0]["boot"] <= 2700:
@@ -205,6 +206,7 @@ def restart_issues(rinfo: dict[str, Any], names: dict[str, str], now: float) -> 
             "Every unit restarting together points at the main router (a settings change that restarts the mesh) or a "
             "power cut.",
             ["Check whether someone changed settings then, and whether the power dipped."], t0, t1, count=len(g)))
+        out[-1]["restart"] = g[0]["event"]
     return out
 
 def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float) -> list[dict[str, Any]]:

@@ -106,4 +106,57 @@ def classify(restarts: list[dict[str, Any]], schedule: list[int], fw: list[tuple
     for r in rest:
         grp = {x["unit"] for x in rest if abs(x["boot"] - r["boot"]) <= MESH_S}
         r["cause"] = "mesh" if len(grp) >= MESH_UNITS else "unexpected"
+    _events(rs)
     return {"restarts": rs, "schedule": slots, "schedule_source": source}
+
+
+def _events(rs: list[dict[str, Any]]) -> None:
+    """Give each restart the id of the event it belongs to (D-51): restarts of one cause within 45 minutes of the first
+    are one event (a scheduled night, a mesh-wide restart); unexpected ones are one event per unit (one issue each)."""
+    first: dict[str, float] = {}
+    for r in rs:
+        if r["cause"] == "unexpected":
+            r["event"] = f"unexpected-{r['unit']}"
+            continue
+        k = r["cause"] if r["cause"] in ("scheduled", "mesh") else f"{r['cause']}-{r['unit']}"
+        if k not in first or r["boot"] - first[k] > MESH_S:
+            first[k] = r["boot"]
+        r["event"] = f"{k}-{int(first[k])}"
+
+
+EXPECTED = {"scheduled": "the scheduled restart", "firmware": "a firmware update", "requested": "a requested restart"}
+SHORT_S = 1800          # only issues this short can be put down to a restart
+
+
+def tie_issues(issues: list[dict[str, Any]], rinfo: dict[str, Any], unit_of: dict[str, str],
+               names: dict[str, str]) -> None:
+    """Put short issues that happened at a restart down to it (D-51), in place.
+
+    The issue must be about the restarted unit (or the whole mesh restarted then) and fall between 10 minutes before
+    the boot and 5 minutes after its end. Issues at an expected restart become ``info``: they are the restart's own
+    effect. Every tied issue gets ``restart`` (the event id) so insights can show one restart with its effects."""
+    rs = rinfo.get("restarts") or []
+    per_event: dict[str, set[str]] = {}
+    for r in rs:
+        per_event.setdefault(r["event"], set()).add(r["unit"])
+    for i in issues:
+        if i["rule"] in ("unit_restarted", "mesh_restart") or not i.get("from"):
+            continue
+        a, b = i["from"], i.get("to") or i["from"]
+        if b - a > SHORT_S:
+            continue
+        unit = unit_of.get(i.get("unit") or "") or unit_of.get(str(i.get("subject") or ""))
+        near = [r for r in rs if a - 600 <= r["boot"] <= b + 300]
+        hit = next((r for r in near if unit and r["unit"] == unit), None) or next(
+            (r for r in near if len(per_event[r["event"]]) >= MESH_UNITS), None)
+        if not hit:
+            continue
+        i["restart"] = hit["event"]
+        if hit["cause"] in EXPECTED:
+            i["severity"] = "info"
+            if "restarted at" not in i["evidence"]:
+                who = names.get(hit["unit"], hit["unit"]) if len(per_event[hit["event"]]) < MESH_UNITS else "The mesh"
+                i["evidence"] += (f" {who} restarted at {time.strftime('%H:%M', time.localtime(hit['boot']))}"
+                                  f" ({EXPECTED[hit['cause']]}), which explains it.")
+            else:
+                i["evidence"] += f" That restart was {EXPECTED[hit['cause']]}."
