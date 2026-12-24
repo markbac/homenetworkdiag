@@ -11,7 +11,7 @@ C4Context
   Person(family, "Family", "Reports lag, may run a quick test from a probe's screen")
   System(hnd, "MeshLens", "Windows tray app + ESP32 probes: finds why the network is slow and what to change")
   System_Ext(asus, "ASUS AiMesh", "BT8 router + BT8/BD4 nodes, stock firmware, SSH :1111 and web API")
-  System_Ext(lan, "Home devices", "~55 phones, consoles, PCs, TVs, IoT on 10.0.10.0/23")
+  System_Ext(lan, "Home devices", "~55 phones, consoles, PCs, TVs, IoT on 192.168.0.0/23")
   System_Ext(inet, "Internet test targets", "1.1.1.1, DNS resolvers, speed test servers")
   System_Ext(ieee, "IEEE registry", "MAC vendor lists, downloaded and cached")
   Rel(admin, hnd, "Uses", "browser / tray")
@@ -95,13 +95,13 @@ C4Component
 
 ```mermaid
 flowchart TB
-  subgraph house["House LAN 10.0.10.0/23"]
+  subgraph house["House LAN 192.168.0.0/23"]
     subgraph pc["Always-on Windows mini PC"]
       tray["Tray app<br/>MeshLens.exe"]
       eng["Engine + web UI<br/>http://localhost:8787"]
       data["%LOCALAPPDATA%\\MeshLens<br/>db.sqlite, logs\\*.jsonl"]
     end
-    bt8["BT8 router 10.0.10.1<br/>SSH :1111, HTTPS"]
+    bt8["BT8 router<br/>SSH :1111, HTTPS"]
     n1["BT8 node 1F"]
     n2["BD4 node 2F"]
     n3["BD4 Outdoor"]

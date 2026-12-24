@@ -57,7 +57,7 @@ Beyond Wi-Fi: what is on the network, what each device offers, what is exposed, 
 
 | ID | Requirement | Source | Pri |
 |---|---|---|---|
-| ISP-01 | **DHCP health**: pool size vs leases in use (e.g. `10.0.10.0/23` range), lease churn per device, static leases, response time. | Router leases + nvram, `dhcp_probe` timing | M |
+| ISP-01 | **DHCP health**: pool size vs leases in use (e.g. `192.168.0.0/23` range), lease churn per device, static leases, response time. | Router leases + nvram, `dhcp_probe` timing | M |
 | ISP-02 | **DNS**: latency and failures per resolver (router, Pi-hole, ISP, 1.1.1.1, 8.8.8.8), cache hit behaviour, per-device query volume (Pi-hole). | reuse `discovery/dns_latency.py`, Pi-hole | M |
 | ISP-03 | **WAN stability**: PPPoE/WAN reconnects and IP changes over time, uptime. | Router syslog + nvram `wan0_*` | M |
 | ISP-04 | **First-hop and path**: loss/latency to the ISP's first hop (beyond the router) to separate home problems from ISP problems; periodic traceroute to key destinations (game servers, streaming CDNs) with hop changes. | ICMP/traceroute from PC and probes | M |
@@ -76,7 +76,7 @@ Beyond Wi-Fi: what is on the network, what each device offers, what is exposed, 
 
 ## 7. Switches and powerline (wired infrastructure)
 
-Found on this network (13 November): a **UniFi USW-Flex-Mini** (10.0.10.2, SSH only), a **TP-Link Easy Smart switch** (10.0.10.195, web UI), three **devolo powerline adapters** (Office-Powerline 10.0.11.136, Hall-Powerline 10.0.11.9, Arlo-Powerline 10.0.11.236), all behind the main router; the router's 2.5G WAN port is linked at 1 Gbit/s.
+Found on this network (13 November): a **UniFi USW-Flex-Mini** (SSH only), a **TP-Link Easy Smart switch** (web UI), three **devolo powerline adapters** (Office-Powerline, Hall-Powerline, Arlo-Powerline), all behind the main router; the router's 2.5G WAN port is linked at 1 Gbit/s.
 
 | ID | Requirement | Source | Pri |
 |---|---|---|---|

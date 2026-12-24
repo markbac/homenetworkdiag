@@ -2,13 +2,13 @@
 
 The router and nodes know things no other source can: which node and band each client is on, link rates, 6 GHz clients, roaming, DHCP, channel utilisation on bands the probes cannot hear (6 GHz, and 5 GHz where no C5 probe is placed), and the settings that cause problems. **Goal: collect everything the BT8 and BD4 units expose, read-only.**
 
-Decisions (see [decisions](10-decisions.md)): stock ASUS firmware, SSH enabled, read-only access only, everything on `10.0.10.0/23`.
+Decisions (see [decisions](10-decisions.md)): stock ASUS firmware, SSH enabled, read-only access only, everything on `192.168.0.0/23`.
 
 ## This network
 
 | Unit | Model | Role | Clients (app) | Backhaul | Bands |
 |---|---|---|---|---|---|
-| Main | ZenWiFi BT8 | Router, `10.0.10.1` | 33 | Wired WAN | 2.4 / 5 / 6 GHz, Wi-Fi 7 |
+| Main | ZenWiFi BT8 | Router | 33 | Wired WAN | 2.4 / 5 / 6 GHz, Wi-Fi 7 |
 | 1F | ZenWiFi BT8 | Node | 11 | Wireless, MLO | 2.4 / 5 / 6 GHz, Wi-Fi 7 |
 | 2F | ZenWiFi BD4 | Node | 2 | Wireless via 1F | 2.4 / 5 GHz, Wi-Fi 7 |
 | Outdoor | ZenWiFi BD4 Outdoor | Node | 4 | Wireless | 2.4 / 5 GHz, Wi-Fi 7 |
@@ -22,9 +22,9 @@ Read-only capture over SSH (port 1111) of every reachable unit. Raw outputs are 
 
 | Unit (ASUS alias) | Model / `productid` | IP | Firmware | Chip family | Wi-Fi interfaces | SSH |
 |---|---|---|---|---|---|---|
-| Main router | ZenWiFi BT8 / `BT8` | 10.0.10.1 | 3.0.0.6.102_58601 (`..._M7EE`) | **MediaTek** (Linux 5.4, aarch64) | `ra0` 2.4, `rai0` 5, `rax0` 6 GHz; SSIDs `ra1-3`, `rai1-3`, `rax1-2`; backhaul client `apcli*` | Yes |
-| First Floor | ZenWiFi BT8 / `BT8` | 10.0.11.29 | same | **MediaTek** | same as main | Yes |
-| Second Floor | ZenWiFi BD4 / `BD4D5` | 10.0.11.14 | 3.0.0.6.102_58396 (`..._Q7PA`) | **Qualcomm** | `ath0` 2.4, `ath1` 5 GHz; SSIDs `ath001-004`, `ath101-104`; `mld0`; backhaul `sta0/sta1` | Yes |
+| Main router | ZenWiFi BT8 / `BT8` | not shown | 3.0.0.6.102_58601 (`..._M7EE`) | **MediaTek** (Linux 5.4, aarch64) | `ra0` 2.4, `rai0` 5, `rax0` 6 GHz; SSIDs `ra1-3`, `rai1-3`, `rax1-2`; backhaul client `apcli*` | Yes |
+| First Floor | ZenWiFi BT8 / `BT8` | not shown | same | **MediaTek** | same as main | Yes |
+| Second Floor | ZenWiFi BD4 / `BD4D5` | not shown | 3.0.0.6.102_58396 (`..._Q7PA`) | **Qualcomm** | `ath0` 2.4, `ath1` 5 GHz; SSIDs `ath001-004`, `ath101-104`; `mld0`; backhaul `sta0/sta1` | Yes |
 | Office | ZenWiFi BD4 | not found | | Qualcomm (assumed) | | **No** (not in `cfg_device_list`) |
 | Garden | ZenWiFi BD4 Outdoor | not found | | Qualcomm (assumed) | | **No** (backhaul links `alive:0`) |
 

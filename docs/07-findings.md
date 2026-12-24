@@ -37,7 +37,7 @@ The `f0:23:b9:e` block is registered to Domotz Ltd. The suspicion is that it is 
 ## 4. Router configuration and logs (SSH capture)
 
 - **IGMP snooping is off** on every band of every unit (`wlX_igs=0`, `emf_enable=0`): multicast is flooded to all wireless clients. This matches the 20% of air time measured as mDNS.
-- **Roaming assistant at -70 dBm** disconnects clients whose signal drops below it. The logs show it repeatedly kicking the CrowPanel (10.0.11.141) and making a private-MAC phone (`3a:99:7f:fd:a8:ed`, about -72 dBm on 5 GHz) attempt to roam every 5 to 10 seconds: a roam storm, which feels like lag.
+- **Roaming assistant at -70 dBm** disconnects clients whose signal drops below it. The logs show it repeatedly kicking the CrowPanel and making a private-MAC phone (`3a:99:7f:fd:a8:ed`, about -72 dBm on 5 GHz) attempt to roam every 5 to 10 seconds: a roam storm, which feels like lag.
 - An IoT device (`10:52:1c:0a:aa:a6`) on MH-Pvt_IoT connects and disconnects every 30 minutes.
 - **Mixed chipsets:** BT8 units are MediaTek, BD4 units Qualcomm; the collector needs both tool sets (see [ASUS data](05-asus-aimesh.md)).
 - **Two nodes unmanaged:** Office (BD4) and Garden (BD4 Outdoor) are not in the router's managed node list and do not accept SSH; Garden's backhaul links are marked not alive.

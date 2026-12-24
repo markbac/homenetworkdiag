@@ -17,9 +17,9 @@ Example generated from the 13 November capture (simplified):
 
 ```mermaid
 flowchart LR
-  inet((Internet<br/>PPPoE)) --- main["Main router BT8<br/>10.0.10.1"]
-  main -- "6 GHz 320 MHz MLO<br/>-49 dBm, 1.1 Gbit/s" --- ff["First Floor BT8<br/>10.0.11.29"]
-  ff -- "wireless backhaul" --- sf["Second Floor BD4<br/>10.0.11.14"]
+  inet((Internet<br/>PPPoE)) --- main["Main router BT8"]
+  main -- "6 GHz 320 MHz MLO<br/>-49 dBm, 1.1 Gbit/s" --- ff["First Floor BT8"]
+  ff -- "wireless backhaul" --- sf["Second Floor BD4"]
   ff -. "wireless (not managed)" .- off["Office BD4<br/>unmanaged"]
   off -. "backhaul not alive" .- gdn["Garden BD4 Outdoor<br/>unmanaged"]
   main === nas["NAS<br/>wired"]
