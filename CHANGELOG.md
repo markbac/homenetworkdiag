@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Cleaner latency findings**: minutes when MeshLens's own scans or full router poll run are left out, and an internet spike only
+  counts against your ISP when the router answered normally in the same minute. Slow minutes on the way to the router are reported as
+  *Lag between the MeshLens server and the router*, naming the mesh unit that stayed fast (the delay is past it).
+- **Radio errors over the last 6 hours** instead of since the unit last restarted, shown next to the old figure with whether it is
+  getting worse.
+- **Devices with the same name are told apart** in issue titles by the end of their address, e.g. two phones of one model.
 - **DNS checks**: a lookup at each of your DNS servers every 15 seconds, on the Tests and Graphs tabs, with a public server to compare
   with. Reported when lookups keep failing or stay slow while the router and the internet are fine. On by default.
 - **Pi-hole**: lookups per device and the share blocked, read every 5 minutes (v6 and v5; counts only, never the names). *Top DNS users*

@@ -161,7 +161,8 @@ class Engine:
                "inventory": db.inventory_events(since), "monitor_cfg": self.cfg.monitor, "devolo_cfg": self.cfg.devolo,
                "inet_hour": db.device_traffic_totals(now - 3600), "switch_ports": switches.series(db.switch_ports_since(since), {})["ports"],
                "dns_usage": db.dns_usage(now), "router_ip": self.cfg.router.host, "pihole_ip": urlsplit(self.cfg.pihole.url).hostname,
-               "switch_status": dict(self.switches.status.get("sources") or {})}
+               "switch_status": dict(self.switches.status.get("sources") or {}),
+               "radio_recent": analysis.radio_recent(db.radio_counters_since(now - analysis.RADIO_WINDOW_H * 3600))}
         res = analysis.analyse(db.events(since, limit=200000), db.station_samples_since(since), db.latest_radio(),
                                db.units(), db.devices(), db.latest_settings(), self.cfg.analysis, now, net=net,
                                hidden=[(h["rule"], h["subject"]) for h in db.hidden_issues()],

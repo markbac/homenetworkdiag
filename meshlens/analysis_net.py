@@ -84,6 +84,81 @@ def key_device_suggestions(devices: list[dict[str, Any]], open_ports: list[dict[
     return out
 
 
+LOCAL_SPIKE_MS = 100     # a router reply this slow, inside the home, is a stall on the way to the router
+LOCAL_STALL_MIN = 10     # stall minutes in the period before they are worth reporting
+
+
+def _spiked(r: dict[str, Any], ms: float) -> bool:
+    return (r.get("max_ms") or 0) >= ms or bool(r.get("lost"))
+
+
+def path_stalls(by_target: dict[str, list[dict[str, Any]]], router_t: str | None) -> dict[str, Any]:
+    """Minutes when the router itself answered slowly, and where on the way the delay starts (D-47).
+
+    A mesh unit that kept answering normally in most of those minutes, while the router and the others were
+    slow, sits on the MeshLens server's side of the delay. ``inet_hits``: per internet target, its slow
+    minutes that fell in a stall (so they are not the ISP's)."""
+    res: dict[str, Any] = {"set": set(), "minutes": 0, "of": 0, "clean_units": [], "slow_units": [], "inet_hits": {}}
+    if not router_t:
+        return res
+    rows = by_target.get(router_t, [])
+    stall = {r["ts"] for r in rows if _spiked(r, LOCAL_SPIKE_MS)}
+    res.update(set=stall, minutes=len(stall), of=len(rows))
+    if not stall:
+        return res
+    for t, trs in by_target.items():
+        kind = trs[-1].get("kind")
+        if kind == "node":
+            have = [r for r in trs if r["ts"] in stall]
+            if len(have) < max(5, len(stall) // 2):
+                continue
+            ok = sum(1 for r in have if not _spiked(r, LOCAL_SPIKE_MS))
+            label = trs[-1].get("label") or t
+            if ok >= 0.8 * len(have):
+                res["clean_units"].append(label)
+            elif ok <= 0.3 * len(have):
+                res["slow_units"].append(label)
+        elif kind in ("internet", "extra"):
+            res["inet_hits"][t] = sum(1 for r in trs if r["ts"] in stall and (r.get("max_ms") or 0) >= SPIKE_MS)
+    res["clean_units"].sort()
+    res["slow_units"].sort()
+    return res
+
+
+def _local_issue(router: dict[str, Any], router_ok: bool, st: dict[str, Any]) -> dict[str, Any]:
+    parts = []
+    if not router_ok:
+        parts.append(f"Loss {router['loss_pct']}%, typical worst-case (p95) {router['p95_ms']} ms, jitter {router['jitter_ms']} ms.")
+    if st["minutes"]:
+        pct = 100 * st["minutes"] / max(1, st["of"])
+        parts.append(f"{st['minutes']} minutes ({pct:.1f}%) had a router reply over {LOCAL_SPIKE_MS} ms or a lost one.")
+    if st["clean_units"]:
+        parts.append(f"In those minutes {_join(st['clean_units'])} kept answering normally"
+                     + (f" while {_join(st['slow_units'])} slowed with the router." if st["slow_units"] else "."))
+    hits = sum(st["inet_hits"].values())
+    if hits:
+        parts.append(f"{hits} slow minutes to the internet fell in the same minutes, so they are not counted against your ISP.")
+    if st["clean_units"]:
+        cause = (f"{_join(st['clean_units'])} is on the MeshLens server's side and stayed fast, so the delay is on the link "
+                 "from that part of the house to the router (a powerline pair, a wireless bridge or a busy switch), "
+                 "not in the internet.")
+    else:
+        cause = ("These pings never leave your home and everything past the MeshLens server slowed at once, so the delay "
+                 "is on the server's own connection (its cable, switch or Wi-Fi), or the server itself was busy.")
+    pct = 100 * st["minutes"] / max(1, st["of"])
+    return _issue(
+        "local_latency", "medium" if (not router_ok or pct >= 2) else "low", "network", "router",
+        "Lag between the MeshLens server and the router", " ".join(parts), cause,
+        ["If the server reaches the router over powerline or a wireless bridge, a cable for a day shows whether that "
+         "link is the cause.",
+         "Other wired devices on the same link feel these stalls too; check whether they are in the same room.",
+         "If the MeshLens server is on Wi-Fi, a cable to the router makes its measurements cleaner."])
+
+
+def _join(xs: list[str]) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
 def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
 
@@ -109,39 +184,46 @@ def net_issues(net: dict[str, Any], devs: dict[str, dict[str, Any]], now: float)
 
     # ------------------------------------------------ latency monitors
     mcfg = net.get("monitor_cfg")
+    # Minutes when MeshLens's own sweep or full poll ran measure MeshLens, not the network (D-47).
+    all_pings = net.get("pings") or []
+    busy_minutes = len({r["ts"] for r in all_pings if r.get("busy")})
     by_target: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for r in net.get("pings") or []:
-        by_target[r["target"]].append(r)
+    for r in all_pings:
+        if not r.get("busy"):
+            by_target[r["target"]].append(r)
     agg = {t: _agg(rows) for t, rows in by_target.items() if rows}
-    router = next((a for a in agg.values() if a["kind"] == "router"), None)
+    router_t = next((t for t, a in agg.items() if a["kind"] == "router"), None)
+    router = agg.get(router_t) if router_t else None
     router_ok = router is not None and (router["loss_pct"] or 0) < LOSS_PCT and (router["p95_ms"] or 0) < LOCAL_P95_MS
-    if router and not router_ok and router["sent"] >= 30:
-        out.append(_issue(
-            "local_latency", "medium", "network", "router", "Lag between this PC and the router",
-            f"Loss {router['loss_pct']}%, typical worst-case (p95) {router['p95_ms']} ms, jitter {router['jitter_ms']} ms.",
-            "These pings never leave your home, so the delay is on the way from the MeshLens PC to the router: "
-            "its own Wi-Fi link, a mesh hop, a busy radio or a cable/switch problem.",
-            ["If the MeshLens PC is on Wi-Fi, a cable to the router makes its measurements cleaner.",
-             "Check the Wi-Fi issues and radio health above for the unit this PC uses."]))
+    stalls = path_stalls(by_target, router_t)
+    if router and router["sent"] >= 30 and (not router_ok or stalls["minutes"] >= LOCAL_STALL_MIN):
+        out.append(_local_issue(router, router_ok, stalls))
     for target, a in agg.items():
         if a["sent"] < 30:
             continue
         kind, label = a["kind"], a["label"] or target
         loss = a["loss_pct"] or 0
-        if kind in ("internet", "extra") and router_ok and (loss >= LOSS_PCT or len(a["spike_minutes"]) >= 5):
-            isp = kind == "isp"
-            out.append(_issue(
-                "isp_problem", "high" if loss >= 3 else "medium", "network", target,
-                f"{'Your line to the ISP' if isp else 'The internet'} drops or delays packets ({label})",
-                f"Loss {loss}%, average {a['avg_ms']} ms, jitter {a['jitter_ms']} ms"
-                + (f", {len(a['spike_minutes'])} minutes with spikes over {SPIKE_MS} ms (last {_hm(a['spike_minutes'][-1])})"
-                   if a["spike_minutes"] else "") + ". Inside your home the same pings were clean.",
-                "Your home network is fine at the same time, so the problem is on the broadband line or at the ISP"
-                + (" (this is the first router on the ISP's side)." if isp else "."),
-                ["Check whether it lines up with heavy use at home (a large upload or download makes this worse: "
-                 "see Bufferbloat).",
-                 "If not, note the times and report them to your ISP; the ISP-hop target shows it is on their side.",
-                 "Restarting the router can clear a bad line sync."]))
+        if kind in ("internet", "extra") and router_ok:
+            # Judge the internet only in minutes when the way to the router was clean.
+            c = _agg([r for r in by_target[target] if r["ts"] not in stalls["set"]])
+            closs = c["loss_pct"] or 0
+            if c["sent"] >= 30 and (closs >= LOSS_PCT or len(c["spike_minutes"]) >= 5):
+                left = [f"{stalls['inet_hits'].get(target, 0)} slow minutes when pings inside your home were slow too"
+                        ] if stalls["inet_hits"].get(target) else []
+                if busy_minutes:
+                    left.append(f"{busy_minutes} minutes of MeshLens's own scans")
+                out.append(_issue(
+                    "isp_problem", "high" if closs >= 3 else "medium", "network", target,
+                    f"The internet drops or delays packets ({label})",
+                    f"Loss {closs}%, average {c['avg_ms']} ms, jitter {c['jitter_ms']} ms"
+                    + (f", {len(c['spike_minutes'])} minutes with spikes over {SPIKE_MS} ms (last {_hm(c['spike_minutes'][-1])})"
+                       if c["spike_minutes"] else "") + ". Inside your home the same pings were clean in those minutes"
+                    + (f" (left out: {'; '.join(left)})." if left else "."),
+                    "Your home network is fine at the same time, so the problem is on the broadband line or at the ISP.",
+                    ["Check whether it lines up with heavy use at home (a large upload or download makes this worse: "
+                     "see Bufferbloat).",
+                     "If not, note the times and report them to your ISP.",
+                     "Restarting the router can clear a bad line sync."]))
         if kind == "node" and loss >= 2:
             out.append(_issue(
                 "node_loss", "medium", "unit", target, f"Pings to mesh unit {label} are lost",

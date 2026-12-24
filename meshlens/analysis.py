@@ -218,6 +218,47 @@ def _thresholds(settings: dict[str, dict[str, str]], units: list[dict[str, Any]]
     return out
 
 
+RADIO_WINDOW_H = 6
+
+
+def _radio_trend(now_pct: float | None, total_pct: float | None) -> str:
+    if now_pct is None or total_pct is None:
+        return ""
+    if now_pct >= total_pct + 3 and now_pct >= 1.3 * total_pct:
+        return ", worse than before"
+    if now_pct <= total_pct - 3 and now_pct <= 0.7 * total_pct:
+        return ", better than before"
+    return ""
+RADIO_MIN_FRAMES = 2000   # fewer frames than this in the window: too few to judge, keep the since-restart figures
+
+
+def radio_recent(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Error rates per radio from how its counters grew between samples (D-48).
+
+    The radio's own percentages count since it last restarted, so they say little about now. Growth between
+    consecutive samples is summed; a counter that went down (restart or wrap) skips that step.
+    Returns ``unit|iface`` -> tx_fail_pct, rx_crc_pct, tx_frames, rx_frames, hours."""
+    by: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        by[f"{r['unit']}|{r['iface']}"].append(r)
+    out: dict[str, dict[str, Any]] = {}
+    for key, rs in by.items():
+        rs.sort(key=lambda r: r["ts"])
+        sums = dict.fromkeys(("tx_success", "tx_fail", "rx_success", "rx_crc"), 0)
+        for a, b in zip(rs, rs[1:]):
+            d = {k: (b.get(k) or 0) - (a.get(k) or 0) for k in sums}
+            if any(v < 0 for v in d.values()):
+                continue
+            for k, v in d.items():
+                sums[k] += v
+        tx, rx = sums["tx_success"] + sums["tx_fail"], sums["rx_success"] + sums["rx_crc"]
+        out[key] = {"tx_frames": tx, "rx_frames": rx,
+                    "tx_fail_pct": round(100 * sums["tx_fail"] / tx, 1) if tx else None,
+                    "rx_crc_pct": round(100 * sums["rx_crc"] / rx, 1) if rx else None,
+                    "hours": round((rs[-1]["ts"] - rs[0]["ts"]) / 3600, 1) if len(rs) > 1 else 0}
+    return out
+
+
 def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]], radios: list[dict[str, Any]],
             units: list[dict[str, Any]], devices: list[dict[str, Any]], settings: dict[str, dict[str, str]],
             cfg: AnalysisConfig | None = None, now: float | None = None, net: dict[str, Any] | None = None,
@@ -250,8 +291,14 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
     def uname(mac: str | None) -> str:
         return unit_name.get(mac or "", mac or "?")
 
+    from .names import display_name, distinct_names
+    uniq_names = distinct_names(devices, pairs, now)
+
     def dname(mac: str) -> str:
-        from .names import display_name
+        return uniq_names.get(mac) or display_name(devs.get(mac), mac)
+
+    def bname(mac: str) -> str:
+        """Plain name, for counts such as "2 × Speaker"."""
         return display_name(devs.get(mac), mac)
 
     thresholds = _thresholds(settings, units)
@@ -388,6 +435,11 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
         band = r.get("band")
         uname_r = uname(r.get("unit"))
         tx, rx = r.get("tx_fail_pct"), r.get("rx_crc_pct")
+        rec = ((net or {}).get("radio_recent") or {}).get(f"{r.get('unit')}|{r.get('iface')}")
+        recent = bool(rec and rec["tx_frames"] >= RADIO_MIN_FRAMES and rec["tx_fail_pct"] is not None)
+        total_tx, total_rx = tx, rx
+        if recent:   # judge the last few hours, not everything since the unit restarted (D-48)
+            tx, rx = rec["tx_fail_pct"], rec["rx_crc_pct"]
         worst = max(x for x in (tx, rx, 0) if x is not None)
         bad = (tx or 0) >= cfg.radio_tx_fail_bad or (rx or 0) >= cfg.radio_rx_err_bad
         warn = (tx or 0) >= cfg.radio_tx_fail_warn or (rx or 0) >= cfg.radio_rx_err_warn
@@ -403,8 +455,12 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
             issues.append(_issue(
                 "radio_errors", "high" if bad else "medium", "unit", r.get("unit"),
                 f"{uname_r} {band or '?'} GHz radio has many failed transmissions",
-                f"Transmit failures {tx if tx is not None else '?'}%, receive errors {rx if rx is not None else '?'}% "
-                "(counted since the unit last restarted).",
+                (f"In the last {rec['hours']:.0f} hours: transmit failures {tx}%, receive errors "
+                 f"{rx if rx is not None else '?'}%" + _radio_trend(tx, total_tx)
+                 + f" (since the unit last restarted: {total_tx if total_tx is not None else '?'}%, "
+                 f"{total_rx if total_rx is not None else '?'}%)." if recent else
+                 f"Transmit failures {tx if tx is not None else '?'}%, receive errors {rx if rx is not None else '?'}% "
+                 "(counted since the unit last restarted)."),
                 "Frames that fail or arrive corrupted must be resent. Usually interference from neighbouring "
                 "networks or other equipment, or devices at the edge of coverage pulling the radio down.",
                 fixes, worst=worst, band=band))
@@ -580,7 +636,7 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
     slow = linkspeed.slow_spells(samples, {m: n["rates"] for m, n in normals.items() if n.get("rates")})
     together = linkspeed.interference(slow)
     for g in together:
-        who = [f"{n} × {name}" if n > 1 else name for name, n in Counter(dname(s["mac"]) for s in g["spells"]).items()]
+        who = [f"{n} × {name}" if n > 1 else name for name, n in Counter(bname(s["mac"]) for s in g["spells"]).items()]
         names = " and ".join(filter(None, [", ".join(who[:-1]), who[-1]]))
         issues.append(_issue(
             "interference_24", "medium", "unit", g["unit"], f"2.4 GHz interference slowed {names}",

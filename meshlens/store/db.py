@@ -112,7 +112,8 @@ CREATE INDEX IF NOT EXISTS plc_ts ON plc_rates(ts);
 
 CREATE TABLE IF NOT EXISTS ping_minutes (
   ts REAL, target TEXT, kind TEXT, label TEXT,
-  sent INTEGER, lost INTEGER, avg_ms REAL, min_ms REAL, max_ms REAL, p95_ms REAL, jitter_ms REAL
+  sent INTEGER, lost INTEGER, avg_ms REAL, min_ms REAL, max_ms REAL, p95_ms REAL, jitter_ms REAL,
+  busy INTEGER   -- 1: MeshLens's own sweep or full poll ran in this minute (D-47)
 );
 CREATE INDEX IF NOT EXISTS ping_ts ON ping_minutes(ts);
 CREATE INDEX IF NOT EXISTS ping_target_ts ON ping_minutes(target, ts);
@@ -927,6 +928,16 @@ def throughput_counters(since: float, wan_ifaces: Iterable[str] = ()) -> list[di
            WHERE ts >= ? AND (iface IN ({', '.join('?' for _ in wan)})
                  OR ((iface LIKE 'ra%' OR iface LIKE 'at%') AND iface NOT LIKE '%.%'))
            ORDER BY ts""", (since, *wan)))
+
+
+def radio_counters_since(since: float) -> list[dict[str, Any]]:
+    """Raw frame counters per radio (MediaTek units), for error rates over a recent window (D-48)."""
+    out = []
+    for r in _rows(conn().execute("SELECT ts, unit, iface, band, data FROM radio_samples WHERE ts >= ? ORDER BY ts", (since,))):
+        d = json.loads(r.pop("data") or "{}")
+        if d.get("tx_success") is not None:
+            out.append({**r, **{k: d.get(k) for k in ("tx_success", "tx_fail", "rx_success", "rx_crc")}})
+    return out
 
 
 def radio_samples_since(since: float) -> list[dict[str, Any]]:

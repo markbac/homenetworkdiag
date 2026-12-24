@@ -111,7 +111,7 @@
   think about what was switched on at that time. Moving the unit or the devices away from it, another channel (1, 6 or 11), or a cable all help.</p>
 
 <h3 id="issue-radio_errors">Radio errors (failed transmissions)</h3>
-<p>Each radio counts frames it had to resend and frames that arrived corrupted. These are counted since the unit last restarted. Above about 10% means
+<p>Each radio counts frames it had to resend and frames that arrived corrupted. MeshLens judges the last 6 hours from how those counts grew (the radio's own figures run since it last restarted, and are shown too). Above about 10% means
   real interference or struggling devices. 2.4 GHz is the usual culprit, because it is shared with neighbours, microwaves, baby monitors, Bluetooth
   and USB 3 noise. Use 20 MHz width and channel 1, 6 or 11, and move devices that can use 5 GHz onto it.</p>
 
@@ -154,12 +154,15 @@
   laptop chargers, LED drivers, fridges, washing machines). Plug adapters straight into wall sockets and try other sockets.
   A link that is fast one way and very slow the other (for example 182 and 7 Mbit/s) usually means noise near one adapter.</p>
 
-<h3 id="issue-local_latency">Lag between this PC and the router</h3>
-<p>Pings that never leave the house are slow or lost, so the problem is in the home network, not the internet. If the MeshLens
-  PC itself is on Wi-Fi, its own link is included; a cable to the router makes every other measurement more trustworthy.</p>
+<h3 id="issue-local_latency">Lag between the MeshLens server and the router</h3>
+<p>Pings that never leave the house are slow or lost, so the problem is in the home network, not the internet. MeshLens looks at
+  each slow minute: a mesh unit that kept answering normally while the router and the others slowed is on the server's side, so the
+  delay is on the link past it (a powerline pair, a wireless bridge or a busy switch). Internet spikes in the same minutes are not
+  counted against your ISP. Minutes when MeshLens itself was sweeping the network or reading the router in full are left out. If the
+  MeshLens server is on Wi-Fi, its own link is included; a cable to the router makes every other measurement more trustworthy.</p>
 
 <h3 id="issue-isp_problem">Internet drops or delays packets</h3>
-<p>Pings to internet targets lose packets or spike while pings to the router stay clean at the same time. That points at the
+<p>Pings to internet targets lose packets or spike in minutes when pings to the router were clean (other minutes are left out). That points at the
   broadband line or the ISP. Note the times (the Tests tab keeps a month) and check they don't line up with heavy use at home
   (see bufferbloat). If they don't, they are good evidence for the ISP.</p>
 
