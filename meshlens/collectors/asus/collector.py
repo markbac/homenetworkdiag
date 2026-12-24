@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from ... import oui
+from ... import oui, selfbusy
 from ...config import RouterConfig
 from ...store import db, jsonl
 from . import commands
@@ -134,6 +134,12 @@ class AsusCollector:
         now = time.time()
         if full is None:
             full = now - self.last_full >= self.cfg.full_poll_seconds
+        if not full:
+            return self._poll(password, now, full)
+        with selfbusy.activity("full_poll"):
+            return self._poll(password, now, full)
+
+    def _poll(self, password: str | None, now: float, full: bool) -> dict[str, Any]:
         try:
             main_text = self._run(self.cfg.host, password, True, "main", full)
         except SshError as e:

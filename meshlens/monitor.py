@@ -14,6 +14,7 @@ from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
+from . import selfbusy
 from .net import icmp
 from .store import db
 
@@ -79,11 +80,13 @@ class PingMonitor:
         if minute == self.minute and not force:
             return 0
         rows = []
+        start = self.minute * 60
+        busy = 1 if selfbusy.overlapping(start, start + 60, now) else 0   # MeshLens's own sweep or poll (D-47)
         for target, rtts in self.buckets.items():
             if rtts:
                 m = self.meta.get(target, {})
-                rows.append({"ts": self.minute * 60, "target": target, "kind": m.get("kind"), "label": m.get("label"),
-                             **summarise(rtts)})
+                rows.append({"ts": start, "target": target, "kind": m.get("kind"), "label": m.get("label"),
+                             **summarise(rtts), "busy": busy})
         self.buckets = defaultdict(list)
         self.minute = minute
         if rows:

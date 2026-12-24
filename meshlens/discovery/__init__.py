@@ -12,7 +12,7 @@ import threading
 import time
 from typing import Any
 
-from .. import oui
+from .. import oui, selfbusy
 from ..collectors.asus.parsers import is_randomised
 from ..net import dhcp
 from ..store import db, jsonl
@@ -116,6 +116,7 @@ class Discovery:
         self._wake.set()
 
     # ------------------------------------------------------------ steps
+    @selfbusy.marks("sweep")
     def run_sweep(self, now: float | None = None) -> int:
         cfg = self.cfg_fn()
         now = now or time.time()
@@ -196,6 +197,7 @@ class Discovery:
                 d = db.device_by_ip(s["ip"])
                 db.add_inventory_event(now, d["mac"] if d else "", "rogue_dhcp", s)
 
+    @selfbusy.marks("services")
     def run_services(self, now: float | None = None) -> int:
         cfg = self.cfg_fn()
         now = now or time.time()
@@ -236,6 +238,7 @@ class Discovery:
         self.status.update(last_services=now, running=None)
         return n
 
+    @selfbusy.marks("ports")
     def run_ports(self, macs: list[str] | None = None, now: float | None = None) -> int:
         cfg = self.cfg_fn()
         now = now or time.time()
