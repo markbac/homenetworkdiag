@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Mesh structure on the Topology tab**: the mesh units on their own, with the unit each connects through, its bands and signal, and
+  its device count. A unit with a fixed uplink shows whether it is using it, and is flagged there and on the diagram when it is not.
 - **Problems caused by a restart are grouped with it**: devices dropping off a unit during the scheduled restart or a firmware
   update are shown as expected (info), not as high issues. Problems at an unexpected restart appear in one insight with it.
 - **Restarts sorted by cause**: restarts at the reboot schedule (read from the units, or learned after three weeks), during firmware

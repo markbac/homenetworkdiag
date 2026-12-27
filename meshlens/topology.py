@@ -7,6 +7,7 @@
 - devolo powerline: the adapter wired to the router hangs off the router; other adapters hang off it
   with the measured powerline rates. Devices bridged behind a non-router adapter (including a mesh
   node using powerline as backhaul) are placed under that adapter.
+- Each mesh node also carries the uplink it is fixed to in the router, and whether it is using it.
 - Every other device under the unit it is connected to (Wi-Fi band and signal, or wired).
 """
 from __future__ import annotations
@@ -19,6 +20,18 @@ from .names import display_name
 
 def _tail(mac: str) -> str:
     return mac[3:] if mac else ""
+
+
+def _fixed_uplink(want: str | None, node: dict[str, Any]) -> dict[str, Any] | None:
+    """``state``: ok, elsewhere (using another unit) or unknown (no live reading of the uplink). None when not fixed."""
+    if not want or want == node["id"]:
+        return None
+    link = node["link"]
+    if link.get("type") not in ("wireless", "wireless (through this unit)"):
+        return {"parent": want, "state": "unknown", "other_bands": []}
+    ok = node["parent"] == want
+    other = [{"band": b["band"], "parent": b["parent"]} for b in link.get("bands") or [] if b["parent"] != want] if ok else []
+    return {"parent": want, "state": "ok" if ok else "elsewhere", "other_bands": other}
 
 
 def build(units: list[dict[str, Any]], devices: list[dict[str, Any]], stations: list[dict[str, Any]],
@@ -43,6 +56,7 @@ def build(units: list[dict[str, Any]], devices: list[dict[str, Any]], stations: 
     def unit_of(mac: str | None) -> str | None:
         if not mac:
             return None
+        mac = mac.lower()
         return owner.get(mac) or owner_tail.get(_tail(mac))
 
     router = next((u for u in units if u.get("role") == "router"), None)
@@ -125,6 +139,11 @@ def build(units: list[dict[str, Any]], devices: list[dict[str, Any]], stations: 
     for n in nodes.values():
         if n["parent"] and n["parent"] not in nodes:
             n["parent"] = router["mac"]
+
+    # The uplink each unit is fixed to in the router (AiMesh -> unit -> preferred uplink), and whether it is in use.
+    for u in units:
+        if u is not router:
+            nodes[u["mac"]]["fixed"] = _fixed_uplink(unit_of(u.get("parent_hint")), nodes[u["mac"]])
 
     # Clients.
     dev_health = health.get("devices") or {}

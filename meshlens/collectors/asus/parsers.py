@@ -424,11 +424,14 @@ def parse_relist(text: str) -> dict[str, dict[str, str]]:
 
 
 def parse_node_settings(text: str) -> dict[str, Any]:
-    """``/tmp/<node-mac>.json``: alias, preferred parent, channel plan."""
+    """``/tmp/<node-mac>.json``: alias and preferred parent ("" = read and set to Auto, None = not in the file)."""
     d = _json(text) or {}
     misc = d.get("misc") or {}
     prefer = d.get("prefer_ap") or {}
-    return {"alias": misc.get("cfg_alias"), "prefer_parent": (prefer.get("amas_wlc_target_bssid") or "").strip("<") or None}
+    target = prefer.get("amas_wlc_target_bssid")
+    if target is not None:
+        target = next((norm_mac(x) for x in target.split("<") if x), "")
+    return {"alias": misc.get("cfg_alias"), "prefer_parent": target}
 
 
 def parse_leases(text: str) -> list[dict[str, Any]]:

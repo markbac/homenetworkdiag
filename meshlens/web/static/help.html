@@ -577,6 +577,19 @@
 <p>The router's own speed test measures the internet line; the PC's test also includes its path to the router (Wi-Fi,
   powerline, switches). When the PC gets far less, that path is the limit, and every device using the same path is limited too.</p>
 
+<h2 id="mesh-structure">Mesh structure</h2>
+<p>The mesh units on their own: which unit each one connects through, on which bands and how strongly, and how many devices use it.
+  If you fixed a unit's uplink in the ASUS app or router page, MeshLens reads that choice from the router and compares it with the
+  link in use:</p>
+<ul>
+  <li><b>✓ Fixed to</b>: the unit is using the uplink you chose. A band still on another unit is named beside it.</li>
+  <li><b>⚠ Fixed to one unit, but using another</b>: usually the chosen unit was restarting or out of reach. If it stays that way,
+    check the signal between the two, or restart the unit that moved.</li>
+  <li><b>No live reading of the link</b>: the unit's uplink radio hasn't been seen lately, so MeshLens can't tell.</li>
+  <li><b>No fixed uplink</b>: the unit chooses its own, or MeshLens hasn't read its setting.</li>
+</ul>
+<p>A changed setting shows after the next full read of the router (every 15 minutes unless you changed it).</p>
+
 <h2 id="topology">Topology map</h2>
 <p>The <b>Diagram</b> view draws the network: the internet (with the last speed test, bufferbloat grade and latency), the
   router and each mesh unit (health score, devices per band, worst radio error rate), powerline adapters, and every device as a

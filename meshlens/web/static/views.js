@@ -23,9 +23,50 @@ function linkText(l) {
   return esc(LINK_TYPE[l.type] || l.type) + (l.via ? ` via ${esc(l.via)}` : "");
 }
 
+/** The mesh units only: who connects through whom, and whether each uses the uplink it is fixed to. */
+function renderMesh(t) {
+  const byId = Object.fromEntries(t.nodes.map((n) => [n.id, n]));
+  const isUnit = (n) => n.kind === "router" || n.kind === "node";
+  // The nearest mesh unit above something, stepping over powerline adapters.
+  const above = (n) => { let p = byId[n.parent]; while (p && !isUnit(p)) p = byId[p.parent]; return p ? p.id : null; };
+  const kids = {}, clients = {};
+  for (const n of t.nodes) {
+    const up = above(n);
+    if (n.kind === "node") (kids[up] ||= []).push(n);
+    else if (n.kind === "device") (clients[up] ||= new Set()).add(n.label.toLowerCase());   // several connections, one device
+  }
+  const router = t.nodes.find((n) => n.kind === "router"), nodes = t.nodes.filter((n) => n.kind === "node");
+  $("#mesh-card").hidden = !router || !nodes.length;
+  if ($("#mesh-card").hidden) return;
+  const fixedText = (n) => {
+    const f = n.fixed;
+    if (!f) return '<span class="muted">No fixed uplink</span>';
+    const want = esc(unitName(f.parent));
+    if (f.state === "elsewhere") return `<span class="bad">⚠ Fixed to ${want}, but using ${esc(unitName(above(n)))}</span>`;
+    if (f.state === "unknown") return `<span class="muted">Fixed to ${want}, no live reading of the link</span>`;
+    const other = f.other_bands.map((b) => `${esc(b.band)} GHz still on ${esc(unitName(b.parent))}`).join(", ");
+    return `<span class="good">✓ Fixed to ${want}</span>${other ? ` <span class="warn">(${other})</span>` : ""}`;
+  };
+  const render = (n) => {
+    const c = clients[n.id] ? clients[n.id].size : 0;
+    return `<li><div class="tnode ${esc(n.kind)}"><span class="ticon">${KIND_ICON[n.kind]}</span>
+        <div><b>${esc(n.label)}</b> <span class="pill">${c} device${c === 1 ? "" : "s"}</span>
+          <div class="muted small">${esc((n.model || "").replace(/_/g, " "))}${n.reachable === 0 ? " · not readable now" : ""}</div>
+          ${n.kind === "node" ? `<div class="tlink small">${linkText(n.link)}</div><div class="small">${fixedText(n)}</div>` : ""}</div></div>
+        ${kids[n.id] ? `<ul>${kids[n.id].map(render).join("")}</ul>` : ""}</li>`;
+  };
+  $("#mesh-tree").innerHTML = `<ul class="tree">${render(router)}</ul>`;
+  const fixed = nodes.filter((n) => n.fixed), away = fixed.filter((n) => n.fixed.state === "elsewhere").length;
+  const ok = fixed.filter((n) => n.fixed.state === "ok").length;
+  $("#mesh-meta").className = `small ${away ? "bad" : "muted"}`;
+  $("#mesh-meta").textContent = !fixed.length ? `${nodes.length} units, none with a fixed uplink`
+    : away ? `${away} of ${fixed.length} units not on their fixed uplink` : `${ok} of ${fixed.length} units confirmed on their fixed uplink`;
+}
+
 async function loadTopology() {
   await refreshBase();
   const [t, p] = await Promise.all([api("/api/topology"), api("/api/powerline")]);
+  renderMesh(t);
   const showDev = $("#topo-devices").checked, onlyWeak = $("#topo-weak").checked;
   const kids = {};
   for (const n of t.nodes) (kids[n.parent || ""] ||= []).push(n);

@@ -51,6 +51,7 @@ const MapView = (() => {
       if (sy.cpu_pct != null || sy.mem_used_pct != null) out.push(`CPU ${sy.cpu_pct ?? "–"}% (core max ${sy.max_core_pct ?? "–"}%) · mem ${sy.mem_used_pct ?? "–"}%${sy.temp_c ? ` · ${Math.round(sy.temp_c)} °C` : ""}`);
       if (n.kind === "router") { const l = (sm.latency || []).find((x) => x.kind === "router"); if (l) out.push(`ping from MeshLens ${l.avg_ms ?? "–"} ms`); }
       if (n.reachable === 0) out.push("not readable");
+      if (n.fixed && n.fixed.state === "elsewhere") out.push("⚠ not on its fixed uplink");
       return out;
     }
     if (n.kind === "powerline") out.push(devs.length ? `${devs.length} device${devs.length > 1 ? "s" : ""} behind it` : "");
