@@ -9,6 +9,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from typing import Any
 
+from .homenet import KEPT, Record
+
 # Friendly names for common DNS-SD types (shown in the device drawer and used to classify devices).
 SERVICE_LABELS = {
     "_airplay._tcp": "AirPlay", "_raop._tcp": "AirPlay audio", "_googlecast._tcp": "Google Cast",
@@ -30,8 +32,10 @@ SERVICE_LABELS = {
 BROWSE_SECONDS = 6.0
 
 
-def mdns_browse(seconds: float = BROWSE_SECONDS) -> dict[str, dict[str, Any]]:
-    """Find every advertised service type, then resolve instances. Returns {ip: {names, services, model}}."""
+def mdns_browse(seconds: float = BROWSE_SECONDS, heard: list[Record] | None = None) -> dict[str, dict[str, Any]]:
+    """Find every advertised service type, then resolve instances. Returns {ip: {names, services, model}}.
+
+    Thread and Matter announcements are also added to ``heard`` whole, as most of them have no IPv4 address."""
     from zeroconf import ServiceBrowser, Zeroconf, ZeroconfServiceTypes
 
     out: dict[str, dict[str, Any]] = {}
@@ -67,6 +71,9 @@ def mdns_browse(seconds: float = BROWSE_SECONDS) -> dict[str, dict[str, Any]]:
             txt = {k.decode(errors="replace"): (v or b"").decode(errors="replace")
                    for k, v in (info.properties or {}).items() if k}
             instance = name.replace("." + type_, "")
+            if heard is not None and short.rstrip(".") in KEPT:
+                heard.append(Record(short.rstrip("."), instance, (info.server or "").rstrip(".").removesuffix(".local"),
+                                    list(info.parsed_addresses()), dict(info.properties or {})))
             for ip in info.parsed_addresses():
                 if ":" in ip:
                     continue

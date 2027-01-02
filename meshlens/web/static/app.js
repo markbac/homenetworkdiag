@@ -534,6 +534,7 @@ const SECTIONS = [
     { k: "bind", label: "Listen on", type: "text", hint: "0.0.0.0 = whole LAN, 127.0.0.1 = this PC only" }, { k: "port", label: "Port", type: "number" },
     { k: "login_at_home", label: "Ask for the password at home too (off = only when connecting from outside)", type: "bool" },
     { k: "home_names", label: "Names you use for MeshLens at home (one per line)", type: "list", hint: "e.g. meshlens.example.uk, or .example.uk for every name in it. IP addresses and .local names always count." },
+    { k: "app_networks", label: "Other apps' addresses that may read the routers' names, Thread and Matter (one range per line)", type: "list", hint: "For containers on this server, e.g. 172.16.0.0/12. They can read nothing else. Leave empty for none." },
     { k: "frame_ancestors", label: "Pages allowed to show MeshLens inside them (one per line)", type: "list", hint: "e.g. a wall board: http://board.example.uk or http://192.168.1.5:8101. Leave empty so no other page can." }] },
   { id: "export", title: "Export data", help: "export", custom: renderExport },
   { id: "updates", title: "Updates", help: "updates", custom: renderUpdates },
