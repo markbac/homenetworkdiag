@@ -17,7 +17,7 @@ from ..collectors.asus.parsers import is_randomised
 from ..net import dhcp
 from ..store import db, jsonl
 from . import ports as ports_mod
-from . import services, sweep
+from . import homenet, services, sweep
 
 log = logging.getLogger("meshlens.discovery")
 
@@ -95,6 +95,7 @@ class Discovery:
         self.data_root = data_root
         self.status: dict[str, Any] = {"last_sweep": None, "last_services": None, "last_ports": None,
                                        "running": None, "found": 0, "error": None, "dhcp": None}
+        self.heard: dict[str, Any] = {"thread": [], "matter": [], "at": None}   # D-53
         self._answers: dict[str, str] = {}      # address -> MAC that last answered for it
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -204,7 +205,9 @@ class Discovery:
         self.status["running"] = "services"
         n = 0
         try:
-            found = services.mdns_browse()
+            heard: list[homenet.Record] = []
+            found = services.mdns_browse(heard=heard)
+            self.heard = {**homenet.read(heard), "at": now}
         except Exception as e:
             log.warning("mDNS browse failed: %s", e)
             found = {}

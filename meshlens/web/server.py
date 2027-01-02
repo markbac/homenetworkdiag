@@ -42,8 +42,16 @@ def _no_login_needed(request: web.Request) -> bool:
             and from_home(request.remote, request.host, request.headers, cfg.network.subnets, cfg.web.home_names))
 
 
+def _for_other_apps(request: web.Request) -> bool:
+    """D-53: /api/home-network may also be read from the ranges in web.app_networks, under the same rule as people at home."""
+    cfg = request.app[ENGINE].cfg
+    return (bool(cfg.web.app_networks) and request.method == "GET" and request.path == "/api/home-network" and not cfg.web.login_at_home
+            and request.app[AUTH].configured
+            and from_home(request.remote, request.host, request.headers, [*cfg.network.subnets, *cfg.web.app_networks], cfg.web.home_names))
+
+
 def _allowed(request: web.Request) -> bool:
-    return request.app[AUTH].valid(request.cookies.get(COOKIE)) or _no_login_needed(request)
+    return request.app[AUTH].valid(request.cookies.get(COOKIE)) or _no_login_needed(request) or _for_other_apps(request)
 
 
 def build_app(engine: Engine, auth: Auth) -> web.Application:
@@ -59,6 +67,7 @@ def build_app(engine: Engine, auth: Auth) -> web.Application:
     r.add_post("/api/auth/logout", auth_logout)
     r.add_get("/api/status", status)
     r.add_get("/api/units", units)
+    r.add_get("/api/home-network", home_network)
     r.add_get("/api/devices", devices)
     r.add_get("/api/devices/{mac}", device)
     r.add_patch("/api/devices/{mac}", device_update)
@@ -240,6 +249,21 @@ async def status(request: web.Request) -> web.Response:
 
 async def units(request: web.Request) -> web.Response:
     return web.json_response(db.units())
+
+
+async def home_network(request: web.Request) -> web.Response:
+    """D-53: the Wi-Fi routers, Thread networks and Matter devices, for other home apps such as ESP Fleet."""
+    heard = request.app[ENGINE].discovery.heard
+
+    def name(m: dict[str, Any]) -> str:
+        host = m["host"].lower()
+        d = db.device(":".join(host[i:i + 2] for i in range(0, 12, 2))) if len(host) == 12 else None
+        d = d or (db.device_by_ip(m["address"]) if m["address"] else None)
+        return (d and (d.get("user_name") or d.get("name"))) or ""
+
+    return web.json_response({
+        "routers": [{"name": u["alias"] or u["model"] or u["mac"], "macs": sorted({u["mac"], *u["macs"]})} for u in db.units()],
+        "thread": heard["thread"], "matter": [{**m, "name": name(m)} for m in heard["matter"]], "heard": heard["at"]})
 
 
 async def devices(request: web.Request) -> web.Response:

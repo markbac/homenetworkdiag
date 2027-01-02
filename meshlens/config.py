@@ -93,6 +93,9 @@ class NetworkConfig:
     dhcp_servers: list[str] = field(default_factory=list)  # besides the router, e.g. Pi-hole when it hands out addresses
 
 
+HOME_RANGES = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")]
+
+
 @dataclass
 class WebConfig:
     """Web control interface (D-05, D-18): LAN access with a login. Changes need a restart."""
@@ -101,6 +104,7 @@ class WebConfig:
     port: int = 8787
     login_at_home: bool = True       # False: no password from the home subnets, still asked for from anywhere else
     home_names: list[str] = field(default_factory=list)   # names used at home, e.g. meshlens.example.uk or .example.uk
+    app_networks: list[str] = field(default_factory=list)   # other apps' containers that may read /api/home-network (D-53), e.g. 172.16.0.0/12
     frame_ancestors: list[str] = field(default_factory=list)   # pages allowed to show MeshLens in a frame (D-43), e.g. http://board.example.uk
 
 
@@ -351,6 +355,14 @@ def validate(cfg: Config) -> list[str]:
     for s in cfg.web.home_names:
         if not re.fullmatch(r"\.?[a-z0-9-]+(\.[a-z0-9-]+)*", s.lower()):
             errs.append(f"'{s}' is not a name (use e.g. meshlens.example.uk, or .example.uk for every name in it)")
+    for s in cfg.web.app_networks:
+        try:
+            net = ipaddress.ip_network(s, strict=False)
+            ok = any(net.version == h.version and net.subnet_of(h) for h in HOME_RANGES)
+        except ValueError:
+            ok = False
+        if not ok:
+            errs.append(f"'{s}' is not a private range (use e.g. 172.16.0.0/12)")
     for s in cfg.web.frame_ancestors:
         if not re.fullmatch(r"https?://[a-z0-9.-]+(:\d{1,5})?", s.lower().rstrip("/")):
             errs.append(f"'{s}' is not a web address (use e.g. http://board.example.uk or http://192.168.1.5:8101)")
