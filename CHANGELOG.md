@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **ESP32 devices, as they see it** (Router → ESP devices): signal, ping to the router, lost connections with the reason, changes of router
-  and restarts, read from ESP Fleet every 5 minutes. Also what each place hears of each router, and Zigbee and Thread channels beside
+- **ESP32 devices, as they see it** (Router → ESP devices): signal, ping to the router, lost connections with the reason, rejoins because nothing
+  got through, changes of router and restarts, read from ESP Fleet every 5 minutes. Also what each place hears of each router, and Zigbee and Thread channels beside
   your Wi-Fi channels. Off until you enter ESP Fleet's address and key in Settings; needs EspFleet library 2.2 on the devices.
 - **Stays on a weak router**: reported when an ESP32 device has a weak signal for 30 minutes although it hears another unit at least 10 dB stronger.
 - **Mesh structure on the Topology tab**: the mesh units on their own, with the unit each connects through, its bands and signal, and

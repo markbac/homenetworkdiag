@@ -12,7 +12,7 @@ const KIND = { connect: "Connected", disconnect: "Disconnected", kick: "Kicked (
   roam: "Roam result", moved_away: "Moved to another unit", leave: "Left (signal)", assoc_failed: "Association failed",
   radar: "Radar detected (DFS)", channel_change: "Channel changed", channel_replan: "Channel re-planned", unit_reboot: "Unit restarted",
   link_change: "Wired link down/up", wan_ip_change: "Internet reconnected", router_warning: "Router warning",
-  fleet_drop: "Lost its connection (says the device)", fleet_router: "Changed router (says the device)", fleet_restart: "Device restarted" };
+  fleet_drop: "Lost its connection (says the device)", fleet_rejoin: "Joined again, nothing got through (says the device)", fleet_router: "Changed router (says the device)", fleet_restart: "Device restarted" };
 const SEV = { high: "High", medium: "Medium", low: "Low", info: "Info" };
 
 let unitsByMac = {}, devicesByMac = {};
@@ -409,7 +409,7 @@ function drawDaily(canvas, rows) {
 const EV_CLASS = { kick: "kick", disconnect: "disconnect", leave: "disconnect", connect: "connect", roam_candidate: "roam", roam: "roam",
   moved_away: "roam", assoc_failed: "assoc_failed", radar: "unit", channel_change: "unit", channel_replan: "unit", unit_reboot: "unit",
   link_change: "unit", wan_ip_change: "unit", router_warning: "kick",
-  fleet_drop: "disconnect", fleet_router: "roam", fleet_restart: "unit" };
+  fleet_drop: "disconnect", fleet_rejoin: "disconnect", fleet_router: "roam", fleet_restart: "unit" };
 
 async function loadEvents() {
   const { devs, units } = await refreshBase();
@@ -442,6 +442,7 @@ function unitDetail(e) {
   if (e.kind === "link_change") return `${esc(e.iface)}: ${esc(d.changes)} change${d.changes > 1 ? "s" : ""}, now ${esc(d.state || "?")}${d.speed ? ` ${esc(d.speed)} Mbit/s` : ""}`;
   if (e.kind === "wan_ip_change") return "new internet address";
   if (e.kind === "fleet_drop") return `${d.count > 1 ? `${esc(d.count)} times${d.reason ? ", last: " : ""}` : ""}${esc(d.reason || "")}`;
+  if (e.kind === "fleet_rejoin") return d.count > 1 ? `${esc(d.count)} times` : "";
   if (e.kind === "fleet_router") return `${esc(unitName(d.from))} → ${esc(unitName(d.to))}${d.moved ? ", to a stronger one" : ""}`;
   if (e.kind === "fleet_restart") return esc(d.reason || "");
   if (e.kind === "router_warning") return esc(d.what || "");

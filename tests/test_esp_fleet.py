@@ -133,6 +133,22 @@ def test_drops_and_a_change_of_router(fleet):
     assert len(fleet.events()) == 2
 
 
+def test_joining_again_because_nothing_got_through_is_not_a_drop(fleet):
+    fleet.poll(NOW, device({"rejoins": 1}))
+    fleet.poll(NOW + 300, device({"rejoins": 3, "joined_for": 60}, uptime=5300))
+    assert fleet.events() == [("fleet_rejoin", NOW + 230, {"count": 2})]
+    v = espdevices.view(fleet.db_.esp_devices(), UNITS, [], [], fleet.db_.events(0), [], NOW + 300)["devices"][0]
+    assert (v["rejoins"], v["rejoins_24h"], v["drops_24h"]) == (3, 2, 0) and fleet.db_.esp_samples_since(0)[-1]["rejoins"] == 3
+    fleet.poll(NOW + 600, device({"rejoins": 1, "joined_for": 20}, uptime=100))          # and after a restart
+    assert [e[2] for e in fleet.events("fleet_rejoin")] == [{"count": 2}, {"count": 1}]
+
+
+def test_a_device_that_does_not_count_rejoins(fleet):
+    fleet.poll(NOW, device())
+    fleet.poll(NOW + 300, device({"rejoins": 2}, uptime=5300))
+    assert fleet.events() == [] and espdevices.view(fleet.db_.esp_devices(), UNITS, [], [], [], [], NOW)["devices"][0]["rejoins"] == 2
+
+
 def test_another_band_of_the_same_unit_is_not_a_change_of_router(fleet):
     fleet.poll(NOW, device())
     fleet.poll(NOW + 300, device(uptime=5300, bssid=AP_L5, channel=36))

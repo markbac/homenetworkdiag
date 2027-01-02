@@ -7,7 +7,7 @@ async function renderEspDevices() {
   const dash = '<span class="muted">–</span>', dbm = (r) => r == null ? dash : `<span class="${rssiClass(r)}">${esc(r)} dBm</span>`;
   const state = !v.enabled ? 'Not set up: enter ESP Fleet\'s address and key under <a href="#" data-goto="settings" data-set="espfleet">Settings → ESP Fleet</a>.'
     : st.error ? `<span class="warn">Can't read ESP Fleet: ${esc(st.error)}.</span>` : st.last_poll ? `Last read ${esc(ago(st.last_poll))}.` : "Not read yet.";
-  const list = tbl(["Device", "Router", "Signal", "Gateway ping", "Pings lost", "Drops (24 h)", "Moves", "Last restart"], v.devices.map((d) => `
+  const list = tbl(["Device", "Router", "Signal", "Gateway ping", "Pings lost", "Drops (24 h)", "Rejoins (24 h)", "Moves", "Last restart"], v.devices.map((d) => `
     <tr data-mac="${esc(d.mac)}" class="clickrow"><td><b>${esc(d.name)}</b> <span class="muted small">${esc(d.place !== d.name ? d.place : "")}</span>
         ${d.online ? "" : `<span class="pill warn">last heard ${esc(ago(d.seen))}</span>`}${d.probe ? ` <span class="pill">probe</span>` : ""}
         <div class="muted small">${esc([d.project, d.version, d.chip].filter(Boolean).join(" · "))}</div></td>
@@ -16,6 +16,7 @@ async function renderEspDevices() {
       <td>${dbm(d.rssi)}</td><td class="${pctClass(d.gateway_ms, 50, 200)}">${d.gateway_ms != null ? esc(d.gateway_ms) + " ms" : dash}</td>
       <td class="${pctClass(d.gateway_lost, 4, 15)}">${d.gateway_lost != null ? esc(d.gateway_lost) + "%" : dash}</td>
       <td class="${d.drops_24h ? "warn" : ""}">${d.details ? esc(d.drops_24h) : dash}${d.drops ? `<div class="muted small">${esc(d.drops)} since its restart${d.drop_reason ? `,<br>${esc(d.drop_reason.replaceAll("_", " ").toLowerCase())}` : ""}</div>` : ""}</td>
+      <td class="${d.rejoins_24h ? "warn" : ""}">${d.rejoins != null ? esc(d.rejoins_24h) : dash}</td>
       <td>${d.moves != null ? esc(d.moves) : dash}</td>
       <td>${d.uptime != null ? esc(ago(d.seen - d.uptime)) : dash}<div class="muted small">${esc(d.reset)}</div></td></tr>`), "clickable");
   const heard = tbl(["Place", ...v.routers.map(esc), "Looked"], v.heard.map((h) => `<tr><td>${esc(h.place)}</td>

@@ -80,7 +80,7 @@ def _link(v: Any, seen: float) -> dict[str, Any]:
     routers = [{"bssid": _mac(r.get("bssid")), "channel": _int(r.get("channel"), 1, 196), "rssi": _int(r.get("rssi"), -127, -1)}
                for r in _rows(v.get("routers"), 8)]
     return {"joined_for": _num(v.get("joined_for"), 0, 1e9), "drops": _int(v.get("drops"), 0, 2 ** 32),
-            "drop_reason": _text(v.get("drop_reason"), 40), "moves": _int(v.get("moves"), 0, 2 ** 32),
+            "drop_reason": _text(v.get("drop_reason"), 40), "moves": _int(v.get("moves"), 0, 2 ** 32), "rejoins": _int(v.get("rejoins"), 0, 2 ** 32),
             "gateway_ms": _num(v.get("gateway_ms"), 0, 60000), "gateway_lost": _num(v.get("gateway_lost"), 0, 100),
             "routers": [r for r in routers if r["bssid"] and r["rssi"] is not None] if age is not None else [],
             "routers_at": None if age is None else seen - age}
@@ -145,16 +145,22 @@ def changes(was: dict[str, Any], d: dict[str, Any], unit_of: Callable[[str], str
     joined = link.get("joined_for")
     back = d["seen"] - joined if joined else d["seen"]    # when it was connected again
     back = back if was["seen"] < back else d["seen"]
-    drops = link.get("drops")
-    if drops is not None and (again or before.get("drops") is not None):
-        new = drops - (0 if again else before["drops"])
-        if new > 0:
-            add("fleet_drop", back, {"count": new, "reason": link["drop_reason"]})
+
+    def more(key: str) -> int:
+        """How much a counter grew. They start at 0 again when the device restarts."""
+        if link.get(key) is None or (not again and before.get(key) is None):
+            return 0
+        return link[key] - (0 if again else before[key])
+
+    if (new := more("drops")) > 0:
+        add("fleet_drop", back, {"count": new, "reason": link["drop_reason"]})
+    if (new := more("rejoins")) > 0:          # the device left by itself, so the library doesn't count these as drops
+        add("fleet_rejoin", back, {"count": new})
     if was["bssid"] and d["bssid"]:
         there = unit_of(was["bssid"]) or was["bssid"]
         if there != here:
             add("fleet_router", back, {"from": there, "to": here,
-                                       "moved": not again and (link.get("moves") or 0) > (before.get("moves") or 0)})
+                                       "moved": more("moves") > 0})
     return out
 
 
@@ -169,7 +175,7 @@ def sample(d: dict[str, Any], unit_of: Callable[[str], str | None]) -> dict[str,
     # From the same list when it is there, so both are measured in the same way.
     here = next((r["rssi"] for r in routers if r["bssid"] == d["bssid"]), d["rssi"])
     return {"ts": d["seen"], "mac": d["mac"], "rssi": d["rssi"], "bssid": d["bssid"], "channel": d["channel"], "uptime": d["uptime"],
-            **{k: link.get(k) for k in ("gateway_ms", "gateway_lost", "drops", "moves")},
+            **{k: link.get(k) for k in ("gateway_ms", "gateway_lost", "drops", "moves", "rejoins")},
             "here_rssi": here if best else None, "better_bssid": best and best["bssid"], "better_rssi": best and best["rssi"]}
 
 

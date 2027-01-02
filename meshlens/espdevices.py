@@ -86,9 +86,10 @@ def view(known: dict[str, dict[str, Any]], units: list[dict[str, Any]], devices:
         return unames.get(u, u) if u else bssid
 
     drops: dict[str, int] = defaultdict(int)
+    rejoins: dict[str, int] = defaultdict(int)
     for e in events:
-        if e["kind"] == "fleet_drop" and e["ts"] >= now - 86400:
-            drops[e["mac"]] += e["detail"].get("count") or 0
+        if e["kind"] in ("fleet_drop", "fleet_rejoin") and e["ts"] >= now - 86400:
+            (drops if e["kind"] == "fleet_drop" else rejoins)[e["mac"]] += e["detail"].get("count") or 0
 
     rows, heard = [], []
     noise: dict[int, int] = {}
@@ -101,8 +102,8 @@ def view(known: dict[str, dict[str, Any]], units: list[dict[str, Any]], devices:
         ch = d["channel"]
         rows.append({**{k: d[k] for k in ("mac", "ip", "project", "version", "library", "chip", "rssi", "channel", "uptime", "reset", "seen")},
                      "name": name, "place": place, "router": unit(d["bssid"]), "band": None if not ch else "2.4" if ch <= 14 else "5",
-                     "online": now - d["seen"] < ONLINE, "probe": probe, "drops_24h": drops[mac], "details": bool(link),
-                     **{k: link.get(k) for k in ("joined_for", "drops", "drop_reason", "moves", "gateway_ms", "gateway_lost")}})
+                     "online": now - d["seen"] < ONLINE, "probe": probe, "drops_24h": drops[mac], "rejoins_24h": rejoins[mac], "details": bool(link),
+                     **{k: link.get(k) for k in ("joined_for", "drops", "drop_reason", "moves", "rejoins", "gateway_ms", "gateway_lost")}})
         cells: dict[str, dict[str, Any]] = {}
         for r in link.get("routers") or []:
             u = unit(r["bssid"])

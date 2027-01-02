@@ -306,7 +306,7 @@ class Engine:
         now = time.time()
         return {"enabled": self.cfg.espfleet.enabled, "status": self.espfleet.status,
                 **espdevices.view(db.esp_devices(), db.units(), db.devices(), db.probes(),
-                                  db.events(now - 86400, kinds=["fleet_drop"], limit=5000),
+                                  db.events(now - 86400, kinds=["fleet_drop", "fleet_rejoin"], limit=5000),
                                   db.air_scan_since(now - 6 * 3600) + db.probe_aps_since(now - 6 * 3600), now)}
 
     def topology(self) -> dict[str, Any]:

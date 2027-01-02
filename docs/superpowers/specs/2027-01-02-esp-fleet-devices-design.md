@@ -33,7 +33,7 @@ colons), `name`, `project`, `version`, `library`, `chip`, `ip`, `age` (seconds s
 ## Design
 
 - `collectors/espfleet.py` asks every 5 minutes. No redirects, at most 1 MB and 64 devices; each value is checked, and a bad one left out.
-- **Events** (`fleet_drop`, `fleet_router`, `fleet_restart`) come from comparing with the reading before. Their own kinds, so the
+- **Events** (`fleet_drop`, `fleet_rejoin`, `fleet_router`, `fleet_restart`) come from comparing with the reading before. Their own kinds, so the
   routers' disconnects aren't counted twice. The first reading only sets a baseline.
 - **Restarts** reset the counters. The uptime also starts again at 0 after 2^32 ms (49.7 days): that is not a restart.
 - **Issue `weak_router`**: the device's router is at or below `weak_rssi_dbm`, and another unit at least 10 dB stronger (or

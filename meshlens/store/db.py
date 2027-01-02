@@ -209,7 +209,7 @@ CREATE TABLE IF NOT EXISTS esp_devices (
 
 CREATE TABLE IF NOT EXISTS esp_samples (
   ts REAL, mac TEXT, rssi INTEGER, bssid TEXT, channel INTEGER, uptime INTEGER,
-  gateway_ms REAL, gateway_lost REAL, drops INTEGER, moves INTEGER,
+  gateway_ms REAL, gateway_lost REAL, drops INTEGER, moves INTEGER, rejoins INTEGER,
   here_rssi INTEGER, better_bssid TEXT, better_rssi INTEGER   -- its router and the strongest other unit, from its own list
 );
 CREATE INDEX IF NOT EXISTS esp_samples_ts ON esp_samples(ts);

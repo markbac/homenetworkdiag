@@ -563,6 +563,8 @@
 <dl>
   <dt>Gateway ping, pings lost</dt><dd>How long the router takes to answer the device, and how many of its last 32 pings got no answer.</dd>
   <dt>Drops</dt><dd>How often it lost its connection without meaning to. Shown as their own events, not added to the routers' disconnects.</dd>
+  <dt>Rejoins</dt><dd>How often Wi-Fi looked connected but nothing got through, so the device joined again by itself. The unit it was on, or that
+    unit's link to the rest of the mesh, is the first thing to suspect. Not counted as drops.</dd>
   <dt>Moves</dt><dd>How often it went to a stronger router by itself since it last restarted.</dd>
   <dt>What each place hears</dt><dd>The signal of each unit where the device is. Useful to see which rooms a unit really covers.</dd>
   <dt>Zigbee and Thread channels</dt><dd>From devices with that radio (ESP32-C5 and C6). "Wi-Fi over it" assumes 20 MHz wide channels; 40 MHz covers more.</dd>
