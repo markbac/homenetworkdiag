@@ -11,7 +11,8 @@ const bandLabel = (b) => b ? `${b} GHz` : "wired";
 const KIND = { connect: "Connected", disconnect: "Disconnected", kick: "Kicked (weak signal)", roam_candidate: "Roam attempt",
   roam: "Roam result", moved_away: "Moved to another unit", leave: "Left (signal)", assoc_failed: "Association failed",
   radar: "Radar detected (DFS)", channel_change: "Channel changed", channel_replan: "Channel re-planned", unit_reboot: "Unit restarted",
-  link_change: "Wired link down/up", wan_ip_change: "Internet reconnected", router_warning: "Router warning" };
+  link_change: "Wired link down/up", wan_ip_change: "Internet reconnected", router_warning: "Router warning",
+  fleet_drop: "Lost its connection (says the device)", fleet_router: "Changed router (says the device)", fleet_restart: "Device restarted" };
 const SEV = { high: "High", medium: "Medium", low: "Low", info: "Info" };
 
 let unitsByMac = {}, devicesByMac = {};
@@ -352,6 +353,7 @@ async function openDevice(mac) {
       ${j.detail.rssi != null ? ` · <span class="${rssiClass(j.detail.rssi)}">${esc(j.detail.rssi)} dBm</span>` : ""}
       ${j.detail.target ? " → " + esc(unitName(j.detail.target) || j.detail.target) + (j.detail.target_rssi != null ? ` (${esc(j.detail.target_rssi)} dBm)` : "") : ""}
       ${j.detail.new_unit ? " → " + esc(unitName(j.detail.new_unit)) : ""}
+      ${/^fleet_/.test(j.kind) && unitDetail(j) ? ` · <span class="muted small">${unitDetail(j)}</span>` : ""}
       ${j.offline_s != null ? ` <span class="muted small">after ${esc(j.offline_s)} s offline</span>` : ""}</li>`).join("") || '<li class="muted">No Wi-Fi events in the last 24 h</li>'}</ul>
     <h3>Your notes (enrichment) <button class="help" data-help="enrichment">?</button></h3>
     <form id="enrich">
@@ -406,7 +408,8 @@ function drawDaily(canvas, rows) {
 // ---------------------------------------------------------------- events
 const EV_CLASS = { kick: "kick", disconnect: "disconnect", leave: "disconnect", connect: "connect", roam_candidate: "roam", roam: "roam",
   moved_away: "roam", assoc_failed: "assoc_failed", radar: "unit", channel_change: "unit", channel_replan: "unit", unit_reboot: "unit",
-  link_change: "unit", wan_ip_change: "unit", router_warning: "kick" };
+  link_change: "unit", wan_ip_change: "unit", router_warning: "kick",
+  fleet_drop: "disconnect", fleet_router: "roam", fleet_restart: "unit" };
 
 async function loadEvents() {
   const { devs, units } = await refreshBase();
@@ -438,6 +441,9 @@ function unitDetail(e) {
   if (e.kind === "unit_reboot") return d.by ? `requested by ${esc(d.by)}` : "";
   if (e.kind === "link_change") return `${esc(e.iface)}: ${esc(d.changes)} change${d.changes > 1 ? "s" : ""}, now ${esc(d.state || "?")}${d.speed ? ` ${esc(d.speed)} Mbit/s` : ""}`;
   if (e.kind === "wan_ip_change") return "new internet address";
+  if (e.kind === "fleet_drop") return `${d.count > 1 ? `${esc(d.count)} times${d.reason ? ", last: " : ""}` : ""}${esc(d.reason || "")}`;
+  if (e.kind === "fleet_router") return `${esc(unitName(d.from))} → ${esc(unitName(d.to))}${d.moved ? ", to a stronger one" : ""}`;
+  if (e.kind === "fleet_restart") return esc(d.reason || "");
   if (e.kind === "router_warning") return esc(d.what || "");
   return "";
 }
@@ -483,6 +489,9 @@ const SECTIONS = [
     { k: "adapters", label: "Adapter addresses (one per line; empty = devolo devices found on the network)", type: "list" },
     { k: "poll_seconds", label: "Read every (seconds)", type: "number" },
     { k: "slow_mbps", label: "Report links slower than (Mbit/s)", type: "number" }, { k: "bad_mbps", label: "…as high severity below (Mbit/s)", type: "number" }] },
+  { id: "espfleet", title: "ESP Fleet", help: "set-espfleet", secretLabel: "Key for monitors", note: "Read-only: how the connection of each ESP32 in ESP Fleet is doing, every 5 minutes. The devices themselves are asked nothing.", fields: [
+    { k: "enabled", label: "Use ESP Fleet", type: "bool" }, { k: "url", label: "Address", type: "text", hint: "e.g. http://192.168.1.5:8106" },
+    { k: "verify_tls", label: "Check HTTPS certificate", type: "bool" }] },
   { id: "discovery", title: "Discovery and ports", help: "set-discovery", note: "Finds devices on the subnets under Network: paced ping sweep, ARP table, names (DNS, NetBIOS, mDNS, UPnP) and a TCP port scan. Nothing outside your subnets is touched.", fields: [
     { k: "enabled", label: "Run discovery on a schedule", type: "bool" },
     { k: "sweep_minutes", label: "Find devices every (minutes)", type: "number" },

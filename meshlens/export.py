@@ -22,6 +22,7 @@ DATASETS: dict[str, tuple[str, str | None, str | None]] = {
     "signal": ("Wi-Fi signal and link rate per device (every poll)", "station_samples", "ts"),
     "latency": ("Latency, jitter and loss per minute", "ping_minutes", "ts"),
     "dns": ("DNS lookups per device, every 10 minutes (Pi-hole)", "dns_clients", "ts"),
+    "esp": ("ESP32 devices' own connection readings (ESP Fleet)", "esp_samples", "ts"),
     "speed": ("Speed tests (this PC and the router)", "speed_tests", "ts"),
     "radios": ("Radio health (failures, errors, temperature)", "radio_samples", "ts"),
     "traffic": ("Interface byte counters (router and nodes)", "iface_counters", "ts"),

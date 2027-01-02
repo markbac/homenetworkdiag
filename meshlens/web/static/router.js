@@ -18,9 +18,11 @@ async function loadRouter() {
   $("#router-nav").innerHTML = order.map((u) => `<button data-unit="${esc(u.mac)}" class="${u.mac === routerSel ? "on" : ""}">
       ${u.role === "router" ? "◎" : "◉"} ${esc(u.alias || u.model || u.mac)}${u.reachable ? "" : ' <span class="bad small">●</span>'}</button>`).join("")
     + `<button data-unit="pc" class="${routerSel === "pc" ? "on" : ""}">🖥 This PC</button>`
-    + `<button data-unit="probes" class="${routerSel === "probes" ? "on" : ""}">📡 Probes</button>`;
+    + `<button data-unit="probes" class="${routerSel === "probes" ? "on" : ""}">📡 Probes</button>`
+    + `<button data-unit="esp" class="${routerSel === "esp" ? "on" : ""}">🔌 ESP devices</button>`;
   if (routerSel === "pc") return renderHostPc();
   if (routerSel === "probes") return renderProbes();
+  if (routerSel === "esp") return renderEspDevices();
   return renderUnit(routerSel);
 }
 

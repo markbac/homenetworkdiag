@@ -100,7 +100,7 @@ def router_ident(username: str, host: str, port: int) -> str:
 
 # Where each configured service keeps its secret. The identity includes the address so a
 # secret is never sent to a different host after the address is changed.
-SERVICE_KINDS = {"router": "asus", "pihole": "pihole", "homeassistant": "hass", "unifi": "unifi"}
+SERVICE_KINDS = {"router": "asus", "pihole": "pihole", "homeassistant": "hass", "unifi": "unifi", "espfleet": "espfleet"}
 
 
 def service_ident(section: str, cfg) -> str:
@@ -110,7 +110,7 @@ def service_ident(section: str, cfg) -> str:
         return router_ident(r.username, r.host, r.port)
     if section == "unifi":
         return f"{cfg.unifi.username}@{cfg.unifi.url.rstrip('/')}"
-    if section in ("pihole", "homeassistant"):
+    if section in ("pihole", "homeassistant", "espfleet"):
         return getattr(cfg, section).url.rstrip("/")
     raise KeyError(section)
 

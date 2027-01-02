@@ -10,7 +10,8 @@ LINK_RULES = {"mass_drop", "node_loss", "joined_struggling_unit", "unit_unreacha
 RADIO_RULES = {"interference_24", "radio_errors", "crowded_radio"}
 INTERNET_RULES = {"isp_problem", "speed_low", "bufferbloat", "qos_off", "wan_reconnect"}
 DEVICE_RULES = {"flapping", "rough_patches", "join_failures", "kick_loop", "roam_storm", "sticky_client", "weak_signal",
-                "slow_link", "dropping_more", "moved_unit", "outdoor_wander", "stuck_on_24", "device_loss", "speed_drop"}
+                "slow_link", "dropping_more", "moved_unit", "outdoor_wander", "stuck_on_24", "device_loss", "speed_drop",
+                "weak_router"}
 
 
 RESTART_RULES = {"unit_restarted", "mesh_restart"}

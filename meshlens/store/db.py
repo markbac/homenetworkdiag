@@ -202,6 +202,19 @@ CREATE TABLE IF NOT EXISTS probe_clients (
 );
 CREATE INDEX IF NOT EXISTS probe_clients_ts ON probe_clients(ts);
 
+-- ESP32 devices in ESP Fleet: the latest reading, and how the connection was at each reading.
+CREATE TABLE IF NOT EXISTS esp_devices (
+  mac TEXT PRIMARY KEY, seen REAL, data TEXT
+);
+
+CREATE TABLE IF NOT EXISTS esp_samples (
+  ts REAL, mac TEXT, rssi INTEGER, bssid TEXT, channel INTEGER, uptime INTEGER,
+  gateway_ms REAL, gateway_lost REAL, drops INTEGER, moves INTEGER,
+  here_rssi INTEGER, better_bssid TEXT, better_rssi INTEGER   -- its router and the strongest other unit, from its own list
+);
+CREATE INDEX IF NOT EXISTS esp_samples_ts ON esp_samples(ts);
+CREATE INDEX IF NOT EXISTS esp_samples_mac_ts ON esp_samples(mac, ts);
+
 CREATE TABLE IF NOT EXISTS issue_log (
   rule TEXT, subject TEXT, title TEXT, severity TEXT,
   first_seen REAL, last_seen REAL, resolved_at REAL,
@@ -437,7 +450,7 @@ def prune(raw_days: int, summary_days: int, now: float | None = None) -> None:
         c = conn()
         for t in ("station_samples", "radio_samples", "iface_counters", "events", "unit_settings", "inventory_events",
                   "plc_rates", "ping_minutes", "host_lan", "air_scan", "unit_samples", "conn_samples",
-                  "probe_aps", "probe_clients", "device_traffic", "switch_ports", "dns_clients", "dns_totals"):
+                  "probe_aps", "probe_clients", "device_traffic", "switch_ports", "dns_clients", "dns_totals", "esp_samples"):
             c.execute(f"DELETE FROM {t} WHERE ts < ?", (cut,))
         day_cut = time.strftime("%Y-%m-%d", time.localtime(now - summary_days * 86400))
         c.execute("DELETE FROM daily_device_summary WHERE day < ?", (day_cut,))
@@ -1065,6 +1078,27 @@ def probe_clients_since(since: float) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- issue history (new / ongoing / resolved)
+
+def esp_devices() -> dict[str, dict[str, Any]]:
+    """mac -> the latest reading of each device in ESP Fleet."""
+    return {r["mac"]: {**json.loads(r["data"]), "mac": r["mac"], "seen": r["seen"]}
+            for r in _rows(conn().execute("SELECT * FROM esp_devices"))}
+
+
+def put_esp_devices(devices: dict[str, dict[str, Any]]) -> None:
+    """Replace the list: a device removed from ESP Fleet goes, and its samples stay until they are too old."""
+    with _write_lock:
+        c = conn()
+        c.execute("DELETE FROM esp_devices")
+        c.executemany("INSERT INTO esp_devices(mac, seen, data) VALUES (?, ?, ?)",
+                      [(m, d["seen"], json.dumps(d)) for m, d in devices.items()])
+        c.commit()
+
+
+def esp_samples_since(since: float, mac: str | None = None) -> list[dict[str, Any]]:
+    return _rows(conn().execute(f"SELECT * FROM esp_samples WHERE ts >= ?{' AND mac = ?' if mac else ''} ORDER BY ts",
+                                (since, mac) if mac else (since,)))
+
 
 def log_issues(current: list[dict[str, Any]], now: float) -> dict[tuple[str, str], dict[str, Any]]:
     """Record which issues are present now; mark ones that disappeared as resolved. Returns the log by key."""

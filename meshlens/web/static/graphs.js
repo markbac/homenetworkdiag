@@ -60,6 +60,14 @@ async function deviceGraphs(mac, hours = 24) {
   const now = Date.now() / 1000, C = Charts;
   C.time($("#dg-signal"), { series: { Signal: g.signal }, type: "line", unit: "dBm", yMin: -90, yMax: -30,
     refLines: [{ y: -70, label: "-70 weak" }], empty: "No Wi-Fi signal readings (wired, or not connected)." });
+  const own = g.esp;
+  $("#dg-esp-h").hidden = !own;
+  if (own) {
+    C.time($("#dg-esp-signal"), { series: { "Seen by the device": own.signal, "Seen by the router": g.signal }, type: "line", unit: "dBm", yMin: -90, yMax: -30,
+      refLines: [{ y: -70, label: "-70 weak" }], gap: 900 });
+    C.time($("#dg-esp-ping"), { series: { "Gateway ping": own.gateway_ms }, type: "line", unit: "ms", gap: 900, empty: "No pings reported yet." });
+    C.time($("#dg-esp-lost"), { series: { "Pings lost": own.gateway_lost }, type: "line", unit: "%", yMin: 0, gap: 900, colors: { "Pings lost": "--bad" }, empty: "No pings reported yet." });
+  }
   C.time($("#dg-rate"), { series: { "To device": g.tx_rate, "From device": g.rx_rate }, type: "line", unit: "Mbit/s" });
   C.time($("#dg-traffic"), { series: { Download: g.down_mbps, Upload: g.up_mbps }, type: "area", unit: "Mbit/s",
     colors: { Download: "--c1", Upload: "--c3" }, empty: "No Wi-Fi traffic counters for this device." });
@@ -143,6 +151,10 @@ function deviceGraphsHtml(mac) {
     <div id="dev-graphs" data-mac="${esc(mac)}">
       <h4>Signal</h4><div id="dg-signal" class="chart-box"></div>
       <h4>Where it was connected <span class="muted small">unit and band</span> <button class="help" data-help="band-timeline">?</button></h4><div id="dg-where" class="chart-box"></div>
+      <div id="dg-esp-h" hidden><h4>As the device sees it <span class="muted small">from ESP Fleet</span> <button class="help" data-help="esp-devices">?</button></h4>
+        <h4>Signal, both ways</h4><div id="dg-esp-signal" class="chart-box"></div>
+        <h4>Ping from the device to the gateway</h4><div id="dg-esp-ping" class="chart-box"></div>
+        <h4>Pings lost</h4><div id="dg-esp-lost" class="chart-box"></div></div>
       <h4>Link speed</h4><div id="dg-rate" class="chart-box"></div>
       <h4>Data used over Wi-Fi</h4><div id="dg-traffic" class="chart-box"></div>
       <h4>Internet use <span class="muted small">estimate</span> <button class="help" data-help="top-users">?</button></h4><div id="dg-inet" class="chart-box"></div>
