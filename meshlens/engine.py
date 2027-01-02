@@ -15,6 +15,7 @@ from . import analysis, channels, notify, oui, secrets, topology, updater
 from .collectors.asus.collector import AsusCollector
 from .collectors import switches
 from .collectors.devolo import DevoloCollector
+from .collectors.espfleet import EspFleetCollector
 from .collectors.pihole import PiholeCollector
 from .collectors.probes import ProbeCollector
 from .discovery import Discovery
@@ -62,6 +63,7 @@ class Engine:
         self.monitor = PingMonitor(cfg.monitor, self._ping_targets)
         self.dns = PingMonitor(dns.monitor_cfg(cfg), lambda: dns.targets(self.cfg), dns.probe, keep=300 // dns.INTERVAL_S)
         self.pihole = PiholeCollector(lambda: self.cfg)
+        self.espfleet = EspFleetCollector(lambda: self.cfg)
         self.host = HostMonitor()
         self.speed_status: dict[str, Any] = {"running": False, "last": None, "router_running": False}
         self.update_info: dict[str, Any] = {"available": False, "current": updater.__version__, "checked": None,
@@ -123,6 +125,7 @@ class Engine:
             self.monitor.cfg = cfg.monitor
             self.dns.cfg = dns.monitor_cfg(cfg)
             self.pihole.next_poll = 0.0        # try new settings now
+            self.espfleet.next_poll = 0.0
             self.messenger.cfg = cfg
             self._analysis.clear()
 
@@ -160,6 +163,7 @@ class Engine:
                "plc_adapters": db.plc_adapters(), "plc_rates": db.plc_latest_rates(), "open_ports": db.open_ports(),
                "inventory": db.inventory_events(since), "monitor_cfg": self.cfg.monitor, "devolo_cfg": self.cfg.devolo,
                "inet_hour": db.device_traffic_totals(now - 3600), "switch_ports": switches.series(db.switch_ports_since(since), {})["ports"],
+               "esp_devices": db.esp_devices(), "esp_samples": db.esp_samples_since(since),
                "dns_usage": db.dns_usage(now), "router_ip": self.cfg.router.host, "pihole_ip": urlsplit(self.cfg.pihole.url).hostname,
                "switch_status": dict(self.switches.status.get("sources") or {}),
                "radio_recent": analysis.radio_recent(db.radio_counters_since(now - analysis.RADIO_WINDOW_H * 3600)),
@@ -295,6 +299,15 @@ class Engine:
         with self._lock:
             self._channels = (now, plan)
         return plan
+
+    def esp_devices(self) -> dict[str, Any]:
+        """The ESP devices page."""
+        from . import espdevices
+        now = time.time()
+        return {"enabled": self.cfg.espfleet.enabled, "status": self.espfleet.status,
+                **espdevices.view(db.esp_devices(), db.units(), db.devices(), db.probes(),
+                                  db.events(now - 86400, kinds=["fleet_drop", "fleet_rejoin"], limit=5000),
+                                  db.air_scan_since(now - 6 * 3600) + db.probe_aps_since(now - 6 * 3600), now)}
 
     def topology(self) -> dict[str, Any]:
         now = time.time()
@@ -552,6 +565,7 @@ class Engine:
             "probes": self.probes.status,
             "switches": self.switches.status,
             "pihole": self.pihole.status,
+            "espfleet": self.espfleet.status,
             "discovery": self.discovery.status,
             "speedtest": {"running": self.speed_status["running"], "router_running": self.speed_status["router_running"],
                           "router_enabled": self.cfg.monitor.router_speedtest},
@@ -608,6 +622,11 @@ class Engine:
                         self.pihole.poll()
                     except Exception:
                         log.exception("Pi-hole poll crashed")
+                if self.espfleet.due(time.time()):
+                    try:
+                        self.espfleet.poll()
+                    except Exception:
+                        log.exception("ESP Fleet poll crashed")
                 if self.probes.due(time.time()):
                     try:
                         self.probes.poll()

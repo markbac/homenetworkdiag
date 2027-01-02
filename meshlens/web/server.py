@@ -91,6 +91,7 @@ def build_app(engine: Engine, auth: Auth) -> web.Application:
     r.add_get("/api/changes", changes_get)
     r.add_post("/api/changes", change_add)
     r.add_post("/api/changes/{cid:\\d+}/delete", change_delete)
+    r.add_get("/api/esp-devices", esp_devices_get)
     r.add_get("/api/probes", probes_get)
     r.add_post("/api/probes/add", probe_add)
     r.add_post("/api/probes/{pid}/{action:(pair|confirm|placement|forget)}", probe_action)
@@ -383,6 +384,10 @@ async def trends(request: web.Request) -> web.Response:
 
 
 # ---------------------------------------------------------------- topology, monitors, tests, discovery
+
+async def esp_devices_get(request: web.Request) -> web.Response:
+    return web.json_response(await asyncio.to_thread(request.app[ENGINE].esp_devices))
+
 
 async def probes_get(request: web.Request) -> web.Response:
     from ..collectors.probes import view
@@ -751,7 +756,7 @@ async def ports_get(request: web.Request) -> web.Response:
 
 # ---------------------------------------------------------------- settings
 
-SECRET_SECTIONS = ("router", "pihole", "homeassistant", "unifi")
+SECRET_SECTIONS = ("router", "pihole", "homeassistant", "unifi", "espfleet")
 INFRA_VENDORS = ("ubiquiti", "tp-link", "tp link", "devolo", "netgear", "cisco", "zyxel", "d-link", "mikrotik",
                  "aruba", "hewlett", "linksys", "draytek")
 

@@ -6,7 +6,7 @@
 const HOWTO = {
   radar_dfs: ["howto-fixed-channel"], dfs_channel: ["howto-fixed-channel"], channel_plan: ["howto-fixed-channel", "howto-24-channel"],
   interference_24: ["howto-24-channel"], channel_hopping: ["howto-fixed-channel"], channel_busy: ["howto-24-channel"], crowded_channel: ["howto-24-channel"],
-  stuck_on_24: ["howto-smart-connect", "howto-bind"], outdoor_wander: ["howto-bind"], sticky_client: ["howto-bind"],
+  stuck_on_24: ["howto-smart-connect", "howto-bind"], outdoor_wander: ["howto-bind"], sticky_client: ["howto-bind"], weak_router: ["howto-bind"],
   pmf_mismatch: ["howto-pmf"], pmf_mismatch_air: ["howto-pmf"], join_failures: ["howto-pmf", "howto-bind"],
   firmware_mismatch: ["howto-firmware"], firmware_update: ["howto-firmware"], unit_unreachable: ["howto-firmware"],
   network_loop: ["howto-one-path", "howto-ethernet-backhaul"], kick_loop: ["howto-roaming"], aggressive_roaming: ["howto-roaming"],
@@ -32,6 +32,7 @@ const VERIFY = {
   firmware_mismatch: "Router pages show the new firmware on every unit; this issue clears at the next full poll.",
   network_loop: "Ping loss to the router drops to normal (under 1%) and no new sightings in the next hour.",
   dual_homed: "Within 30 minutes only one address (the cable) is seen for the device and this issue clears.",
+  weak_router: "Router → ESP devices shows the device on the stronger router, and it stays there for a day.",
   kick_loop: "Fewer than 3 kicks an hour for the device over the next day.",
   flapping: "Disconnects for the device fall below 6 an hour.",
   bufferbloat: "The next speed tests (Tests tab) grade A or B.",
@@ -50,6 +51,7 @@ const VERIFY = {
 /** Where to go to act on an issue. */
 function issueGoto(i) {
   if (/^probe_/.test(i.rule)) return { label: "Router → Probes", attr: 'data-router-unit="probes"' };
+  if (i.rule === "weak_router") return { label: "Router → ESP devices", attr: 'data-router-unit="esp"' };
   if (["radar_dfs", "channel_plan", "dfs_channel", "channel_hopping"].includes(i.rule)) return { label: "Channel plan", attr: 'data-router-unit="main"' };
   if (["channel_busy", "crowded_channel"].includes(i.rule)) return { label: "This PC (air survey)", attr: 'data-router-unit="pc"' };
   if (i.rule === "watch_suggest") return { label: "Setup checklist", attr: 'data-goto="settings" data-set="checklist"' };

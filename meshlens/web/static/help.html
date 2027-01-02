@@ -58,6 +58,11 @@
 <p>The router found a unit at least 8 dB stronger, but the device stayed where it was. Devices decide for themselves when to roam, and some ignore the
   mesh's suggestions. Turn Wi-Fi off and on after moving rooms, update the driver, or on Windows raise <i>Roaming aggressiveness</i> one step.</p>
 
+<h3 id="issue-weak_router">Stays on a weak router</h3>
+<p>An ESP32 device reported a weak signal from its unit for at least 30 minutes, while it heard another unit at least 10 dB stronger. These devices
+  look for a stronger router every 10 minutes and normally move by themselves. Restarting the device makes it choose again. If it returns, check that
+  it isn't bound to that unit in the ASUS app, and that its firmware lets the EspFleet library use Wi-Fi.</p>
+
 <h3 id="issue-flapping">Keeps disconnecting (flapping)</h3>
 <p>Many disconnects in a short time. If its signal is good, the device itself is leaving: usually power saving, a driver bug, or the device sleeping.
   If its signal is weak, treat it as a coverage problem.</p>
@@ -551,6 +556,21 @@
   pairing and its room, and only when you ask.</p>
 <p><b>Limits:</b> a probe listens on one channel at a time (the one it is joined to) except while hopping; it cannot see 6 GHz;
   MeshLens reads only the probe's latest results, so nothing is collected while MeshLens is closed.</p>
+<h2 id="esp-devices">ESP devices</h2>
+<p>Router → ESP devices shows the ESP32 devices in ESP Fleet, a separate app that manages them. The routers only say how they hear a device; these
+  devices also measure it from their side and send it to ESP Fleet when they check in. MeshLens reads it there every 5 minutes, so a new device appears
+  by itself and gets no extra work. They need version 2.2 or later of the EspFleet library.</p>
+<dl>
+  <dt>Gateway ping, pings lost</dt><dd>How long the router takes to answer the device, and how many of its last 32 pings got no answer.</dd>
+  <dt>Drops</dt><dd>How often it lost its connection without meaning to. Shown as their own events, not added to the routers' disconnects.</dd>
+  <dt>Rejoins</dt><dd>How often Wi-Fi looked connected but nothing got through, so the device joined again by itself. The unit it was on, or that
+    unit's link to the rest of the mesh, is the first thing to suspect. Not counted as drops.</dd>
+  <dt>Moves</dt><dd>How often it went to a stronger router by itself since it last restarted.</dd>
+  <dt>What each place hears</dt><dd>The signal of each unit where the device is. Useful to see which rooms a unit really covers.</dd>
+  <dt>Zigbee and Thread channels</dt><dd>From devices with that radio (ESP32-C5 and C6). "Wi-Fi over it" assumes 20 MHz wide channels; 40 MHz covers more.</dd>
+</dl>
+<p>A device that is also a MeshLens probe is marked <i>probe</i> and stays one device. These lists hold only your own network, so the channel plan doesn't
+  use them.</p>
 <h2 id="hostpc">This PC as a network sensor</h2>
 <p>MeshLens uses the PC it runs on to measure what the routers don't report:</p>
 <dl>
@@ -737,6 +757,10 @@
   Settings → API. <i>Test connection</i> logs in, reads today's query count and logs out.</p>
 <p>Every 5 minutes MeshLens reads how many lookups each device made and how many were blocked. The names looked up are never read. After a
   refused login it waits 30 minutes, so it can't lock you out.</p>
+
+<h2 id="set-espfleet">Settings: ESP Fleet</h2>
+<p>Enter the address of ESP Fleet and its key for monitors (<code>MONITOR_KEY</code> in ESP Fleet's <code>.env</code> file). The key can only read how the
+  devices' connections are doing. After a refused key MeshLens waits 30 minutes, or until you save the settings again.</p>
 
 <h2 id="set-homeassistant">Settings: Home Assistant</h2>
 <p>In Home Assistant, open your profile → Security → Long-lived access tokens → Create token. A user that is not an administrator is enough for phone

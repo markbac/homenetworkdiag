@@ -406,7 +406,10 @@ def device(mac: str, hours: float) -> dict[str, Any]:
     sw_rows = db.switch_ports_since(since)
     on = {(r["switch"], r["port"]) for r in sw_rows if mac in (r.get("macs") or "")}
     lan = switch_series([r for r in sw_rows if (r["switch"], r["port"]) in on], {mac: d}) if on else None
-    return {"hours": hours, "signal": signal, "tx_rate": tx, "rx_rate": rx, "down_mbps": down, "up_mbps": up,
+    own = db.esp_samples_since(since, mac)          # an ESP32's own readings, from ESP Fleet
+    esp = {n: [[r["ts"], r[k]] for r in own if r[k] is not None] for n, k in
+           (("signal", "rssi"), ("gateway_ms", "gateway_ms"), ("gateway_lost", "gateway_lost"))} if own else None
+    return {"hours": hours, "esp": esp, "signal": signal, "tx_rate": tx, "rx_rate": rx, "down_mbps": down, "up_mbps": up,
             "internet": inet, "lan": lan,
             "apps": [{k: a[k] for k in ("app", "category", "bytes_in", "bytes_out")} for a in db.app_traffic(since, mac)[:15]],
             "spans": spans, "events": events_per_bucket(db.events(since, mac=mac, limit=100000), since, max(300, bucket_size(hours))),

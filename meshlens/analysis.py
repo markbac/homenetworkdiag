@@ -821,6 +821,8 @@ def analyse(events: Iterable[dict[str, Any]], samples: Iterable[dict[str, Any]],
         issues += net_issues(net, devs, now)
         from .analysis_lan import lan_issues
         issues += lan_issues(net, devs, now)
+        from . import espdevices
+        issues += espdevices.issues(net, devs, now)
         if net.get("restarts"):
             from .reboots import tie_issues
             unit_of = {a: u["mac"] for u in units for a in (u["mac"], u.get("ip"), *(u.get("macs") or [])) if a}

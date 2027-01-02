@@ -63,6 +63,7 @@ Never point a test instance at the live data folder: the running tray app owns i
 | `meshlens/analysis_net.py` | Issue rules for powerline, latency, speed, bufferbloat, ports, radar, loops, settings consistency, probes; key-device suggestions |
 | `meshlens/channels.py` | Channel plan (5 GHz blocks, 2.4 GHz 1/6/11) and radar incidents |
 | `meshlens/collectors/probes.py` | ESP32 probes: discovery, pairing, polling, storage, Probes page data |
+| `meshlens/collectors/espfleet.py`, `meshlens/espdevices.py` | ESP32 devices from ESP Fleet: readings and events; the weak-router issue and the ESP devices page |
 | `meshlens/web/static/guidance.js` | Step-by-step links, "check it worked", grouping, checklist, hidden issues, marked changes |
 | `meshlens/integrations.py` | Read-only connection tests for Pi-hole, Home Assistant, UniFi |
 | `meshlens/collectors/switches.py` | Managed switches: UniFi (controller API) and TP-Link Easy Smart (web page) port counters, devices per port |
@@ -99,6 +100,7 @@ Never point a test instance at the live data folder: the running tray app owns i
 | DNS response time and failures, Pi-hole lookups per device, other DHCP servers, address conflicts | ISP-02, DEV-10*, SEC-03/04 | Done (*Pi-hole part) |
 | Next | HA collector, reports, timeline, IPv6, rogue AP checks | Not started |
 | Probes | ESP32 probes: discovery, pairing, room, Wi-Fi scans, air monitor, alerts, channel plan (see 04-esp32-probes.md) | First version; probe sync, tests, airtime, push: markbac/esp32 #5-#9 |
+| ESP32 devices' own connection readings | D-54 | Done against made-up answers; waits for EspFleet library 2.2 and ESP Fleet's `/api/connections` |
 | Guidance | Step-by-step fixes, check-it-worked, glossary, setup checklist, marked changes with before/after, issue history, hiding | Done |
 
 ## Rules for contributors

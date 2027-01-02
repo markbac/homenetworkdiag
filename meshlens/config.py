@@ -168,6 +168,15 @@ class ProbesConfig:
 
 
 @dataclass
+class EspFleetConfig:
+    """ESP Fleet: how the ESP32 devices' connections are doing (D-54). Secret: its read-only key for monitors."""
+
+    enabled: bool = False
+    url: str = ""                   # e.g. http://192.168.1.5:8106
+    verify_tls: bool = True
+
+
+@dataclass
 class DiscoveryConfig:
     """LAN discovery (DEV-01, SVC-01..03) and port scans (PRT-01..05). Paced so it never floods the network."""
 
@@ -288,6 +297,7 @@ class Config:
     analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
     devolo: DevoloConfig = field(default_factory=DevoloConfig)
     probes: ProbesConfig = field(default_factory=ProbesConfig)
+    espfleet: EspFleetConfig = field(default_factory=EspFleetConfig)
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
     monitor: MonitorConfig = field(default_factory=MonitorConfig)
     updates: UpdateConfig = field(default_factory=UpdateConfig)
@@ -370,7 +380,7 @@ def validate(cfg: Config) -> list[str]:
         errs.append("router poll interval must be at least 15 seconds")
     if cfg.retention.raw_days < 1 or cfg.retention.summary_days < cfg.retention.raw_days:
         errs.append("keep summaries at least as long as raw data")
-    for svc in (cfg.pihole, cfg.homeassistant, cfg.unifi):
+    for svc in (cfg.pihole, cfg.homeassistant, cfg.unifi, cfg.espfleet):
         if svc.enabled and not svc.url.startswith(("http://", "https://")):
             errs.append(f"{type(svc).__name__.replace('Config', '')} address must start with http:// or https://")
     for s in cfg.devolo.adapters + cfg.probes.addresses + cfg.monitor.extra_targets + cfg.monitor.internet_targets:
