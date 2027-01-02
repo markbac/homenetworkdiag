@@ -314,3 +314,18 @@ def test_the_key_is_tied_to_the_address():
     cfg = Config()
     cfg.espfleet.url = "http://10.0.10.5:8106/"
     assert secrets.service_ident("espfleet", cfg) == "http://10.0.10.5:8106" and "espfleet" in secrets.SERVICE_KINDS
+
+
+def test_what_esp_fleet_sends_when_a_device_said_little(fleet):
+    """As ESP Fleet answers: "" and 0 for a router it wasn't told, null for what was never sent, and more keys than are used here."""
+    now = NOW + 300
+    little = device(bssid="", channel=0, radio=None, radio_age=None)
+    little["link"] = None
+    d = E.clean(little, now)
+    assert (d["bssid"], d["channel"], d["link"], d["radio"]) == ("", None, {}, None)
+    radio = {"scanning": False, "problem": "", "age": 240, "channels": [{"channel": 11, "noise": -71, "frames": 11}], "networks": [], "matter": None}
+    d = E.clean(device(radio=radio, radio_age=60), now)
+    assert d["radio"]["at"] == now - 300 and d["radio"]["matter"] == [] and len(d["radio"]["channels"]) == 1
+    fleet.poll(NOW, little)
+    fleet.poll(now, device({"drops": 2, "rejoins": 1}, uptime=5300))          # its first details only set the baseline
+    assert fleet.events() == []

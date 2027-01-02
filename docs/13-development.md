@@ -100,7 +100,7 @@ Never point a test instance at the live data folder: the running tray app owns i
 | DNS response time and failures, Pi-hole lookups per device, other DHCP servers, address conflicts | ISP-02, DEV-10*, SEC-03/04 | Done (*Pi-hole part) |
 | Next | HA collector, reports, timeline, IPv6, rogue AP checks | Not started |
 | Probes | ESP32 probes: discovery, pairing, room, Wi-Fi scans, air monitor, alerts, channel plan (see 04-esp32-probes.md) | First version; probe sync, tests, airtime, push: markbac/esp32 #5-#9 |
-| ESP32 devices' own connection readings | D-54 | Done against made-up answers; waits for EspFleet library 2.2 and ESP Fleet's `/api/connections` |
+| ESP32 devices' own connection readings | D-54 | Done, and tried against ESP Fleet's demo; waits for ESP Fleet and library 2.2 to go live |
 | Guidance | Step-by-step fixes, check-it-worked, glossary, setup checklist, marked changes with before/after, issue history, hiding | Done |
 
 ## Rules for contributors
